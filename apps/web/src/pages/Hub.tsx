@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { SummaryTotals } from '@v3/shared';
 import { AchievementValue, Chp, Kp2, Lgd, PageLead, Sec, SiteLegend, useBand } from '../components/common';
-import { HubTrend } from '../components/HubTrend';
+import { HubTrend, outputSeries } from '../components/HubTrend';
 import { DayPicker, RangePicker, rangeLabel } from '../components/Picker';
 import { achievementLabel } from '../lib/achievement';
 import { useAuth } from '../lib/auth';
@@ -14,7 +14,7 @@ import { useApi } from '../lib/useApi';
 
 type Summary = SummaryTotals & { readonly hasData: boolean };
 interface Trend {
-  readonly days: readonly { readonly date: string; readonly actual: number; readonly hasData: boolean }[];
+  readonly days: readonly { readonly date: string; readonly actual: number; readonly holiday?: boolean; readonly hasData: boolean }[];
 }
 
 interface Row {
@@ -134,14 +134,7 @@ function LocationCharts({
   );
 
   const multi = rows.length > 1;
-  const series = rows.map(({ site }) => ({
-    site,
-    name: siteName(site),
-    values: days.map((d) => {
-      const x = trend[site]?.days.find((p) => p.date === d);
-      return x?.hasData ? x.actual : null;
-    }),
-  }));
+  const series = rows.map(({ site }) => outputSeries(site, siteName(site), days, trend[site]?.days ?? []));
   const trendLabel = days.length === 1 ? fd(days[0] ?? '') : rangeLabel({ f: days[0] ?? '', t: days.at(-1) ?? '', p: '' });
   return (
     <div className="hub-output-charts" style={multi ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }}>

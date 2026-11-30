@@ -1,11 +1,28 @@
 // Port <hub-output-trend> mockup: garis output harian per lokasi (SVG responsif + tooltip + keyboard).
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { fd, fmt, MON } from '../lib/format';
 
 export interface TrendSeries {
   readonly site: string;
   readonly name: string;
+  readonly holidayGaps?: ReadonlySet<string>;
   readonly values: readonly (number | null)[];
+}
+
+export function outputSeries(
+  site: string,
+  name: string,
+  dates: readonly string[],
+  points: readonly { date: string; actual: number; hasData: boolean; holiday?: boolean }[],
+): TrendSeries {
+  const byDate = new Map(points.map((point) => [point.date, point]));
+  const holidayGaps = new Set(points.filter((point) => point.holiday && !point.hasData).map((point) => point.date));
+  const values = dates.map((date) => {
+    const point = byDate.get(date);
+    if (point?.hasData) return point.actual;
+    return holidayGaps.has(date) ? 0 : null;
+  });
+  return { site, name, values, holidayGaps };
 }
 
 interface Plot {
@@ -48,6 +65,7 @@ export function HubTrend({
   readonly series: readonly TrendSeries[];
   readonly onPick?: (date: string) => void;
 }) {
+  const gradientId = useId();
   const canvas = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -78,8 +96,11 @@ export function HubTrend({
   const labels = days.map((d) => `${Number(d.slice(8))} ${(MON[Number(d.slice(5, 7)) - 1] ?? '').slice(0, 3)}`);
   const count = days.length;
   const plot = width > 0 ? makePlot(width, count, series) : null;
-  const quantity = (v: number | null | undefined): string =>
-    v !== null && v !== undefined && Number.isFinite(v) ? `${fmt(v)} pcs` : 'Belum ada laporan';
+  const quantity = (series: TrendSeries, index: number): string => {
+    if (series.holidayGaps?.has(days[index] ?? '')) return 'Libur · tidak ada laporan';
+    const v = series.values[index];
+    return v !== null && v !== undefined && Number.isFinite(v) ? `${fmt(v)} pcs` : 'Belum ada laporan';
+  };
 
   const indexAt = (e: PointerEvent<HTMLDivElement>): number | null => {
     if (!plot || !canvas.current) return null;
@@ -94,7 +115,7 @@ export function HubTrend({
   };
   const inspect = (i: number, announce = false): void => {
     setSel(i);
-    if (announce) setStatus(`${fd(days[i] ?? '')}. ${series.map((s) => `${s.name} ${quantity(s.values[i])}`).join('. ')}`);
+    if (announce) setStatus(`${fd(days[i] ?? '')}. ${series.map((s) => `${s.name} ${quantity(s, i)}`).join('. ')}`);
   };
   const clear = (): void => {
     setSel(null);
@@ -143,8 +164,9 @@ export function HubTrend({
     const tickCount = Math.min(count, Math.max(2, Math.floor((right - left) / 58) + 1), 8);
     const ticks = Array.from({ length: tickCount }, (_, i) => Math.round((i * (count - 1)) / Math.max(1, tickCount - 1)));
     const markerStep = Math.max(1, Math.ceil(count / ((right - left) / 20)));
-    let area = '';
+    const areas: React.ReactNode[] = [];
     const lines = series.map(({ site, values }) => {
+      let area = '';
       const paths: string[] = [];
       const markers: [number, number][] = [];
       let points: [number, number][] = [];
@@ -159,7 +181,7 @@ export function HubTrend({
           path += `C${ax + h} ${ay} ${bx - h} ${by} ${bx} ${by}`;
         }
         paths.push(path);
-        if (site === 'internal' && points.length > 1) area += `${path}L${points.at(-1)?.[0] ?? 0} ${bottom}L${fx} ${bottom}Z`;
+        if (points.length > 1) area += `${path}L${points.at(-1)?.[0] ?? 0} ${bottom}L${fx} ${bottom}Z`;
         points = [];
       };
       values.forEach((v, i) => {
@@ -175,6 +197,7 @@ export function HubTrend({
         points.push([cx, cy]);
       });
       close();
+      areas.push(<path key={site} className="hub-trend-area" fill={`url(#${gradientId}-${site})`} d={area} />);
       return (
         <g key={site} className={`hub-series-${site}`} data-hub-series={site}>
           <path className="hub-trend-line" d={paths.join('')} />
@@ -190,10 +213,12 @@ export function HubTrend({
     svgBody = (
       <>
         <defs>
-          <linearGradient id="hub-trend-fill" className="hub-series-internal" x2="0%" y2="100%">
-            <stop offset="0" stopColor="var(--hub-series)" stopOpacity=".21" />
-            <stop offset="1" stopColor="var(--hub-series)" stopOpacity=".015" />
-          </linearGradient>
+          {series.map(({ site }) => (
+            <linearGradient key={site} id={`${gradientId}-${site}`} className={`hub-series-${site}`} x2="0%" y2="100%">
+              <stop offset="0" stopColor="var(--hub-series)" stopOpacity=".21" />
+              <stop offset="1" stopColor="var(--hub-series)" stopOpacity=".015" />
+            </linearGradient>
+          ))}
         </defs>
         {horizontal}
         {ticks.map((i) => (
@@ -202,7 +227,7 @@ export function HubTrend({
           </text>
         ))}
         <g {...(first ? { className: 'hub-trend-reveal' } : {})}>
-          {area ? <path className="hub-trend-area hub-series-internal" d={area} /> : null}
+          {areas}
           {lines}
         </g>
         <g className="hub-trend-cursor">
@@ -285,7 +310,7 @@ export function HubTrend({
                 <div key={s.site} className={`hub-trend-tooltip-row hub-series-${s.site}`}>
                   <i aria-hidden="true"></i>
                   <span>{s.name}</span>
-                  <b>{quantity(s.values[sel])}</b>
+                  <b>{quantity(s, sel)}</b>
                 </div>
               ))}
             </>

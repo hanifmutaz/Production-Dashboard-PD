@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { LineDayMetrics, LineStatus, SummaryTotals } from '@v3/shared';
 import { AchievementValue, Chp, LocTabs, M4, PageLead, SiteLegend, Soon, Tcard, useBand, type SiteCount } from '../components/common';
-import { HubTrend } from '../components/HubTrend';
+import { HubTrend, outputSeries } from '../components/HubTrend';
 import { achievementLabel } from '../lib/achievement';
 import { useAuth } from '../lib/auth';
 import { addD, addM, lastOfMonth, MIN_M } from '../lib/dates';
@@ -14,6 +14,7 @@ import { useApi } from '../lib/useApi';
 
 type Summary = SummaryTotals & { readonly hasData: boolean };
 interface TrendDay {
+  readonly holiday?: boolean;
   readonly date: string;
   readonly plan: number;
   readonly actual: number;
@@ -387,7 +388,14 @@ export function Master({ site }: { readonly site: string }) {
             <HubTrend
               key={month}
               days={trendDays.map((point) => point.date)}
-              series={[{ site, name: siteName(site), values: trendDays.map((point) => (point.hasData ? point.actual : null)) }]}
+              series={[
+                outputSeries(
+                  site,
+                  siteName(site),
+                  trendDays.map((point) => point.date),
+                  trendDays,
+                ),
+              ]}
               onPick={setDay}
             />
           </section>

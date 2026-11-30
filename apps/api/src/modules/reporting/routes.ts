@@ -1,4 +1,4 @@
-import { daysInMonth } from '@v3/shared';
+import { daysInMonth, type Tempat } from '@v3/shared';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { canSeeLocation, requirePermission } from '../../http/auth.js';
@@ -8,7 +8,9 @@ import type { ReportingService } from './reportingService.js';
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
-export function reportingRoutes(root: ReportingService): Router {
+import type { ExecutiveService } from '../executive/executiveService.js';
+
+export function reportingRoutes(root: ReportingService, calendar: Pick<ExecutiveService, 'getCalendar'>): Router {
   const r = Router();
   const view = requirePermission('dashboard.view');
 
@@ -139,10 +141,14 @@ export function reportingRoutes(root: ReportingService): Router {
       const resolved = await resolve(req, res, q);
       if (!resolved) return;
       const { svc, location } = resolved;
-      res.json({
-        data: await svc.rangeTrend(q.start, q.end, { location, ...(q.line ? { line: q.line } : {}) }),
-        status: 'ok',
-      });
+      const trend = await svc.rangeTrend(q.start, q.end, { location, ...(q.line ? { line: q.line } : {}) });
+      const months = new Set(trend.days.map((day) => day.date.slice(0, 7)));
+      const calendars = await Promise.all(
+        Array.from(months, (month) => calendar.getCalendar(location as Tempat, Number(month.slice(0, 4)), Number(month.slice(5)))),
+      );
+      const holidays = new Set(calendars.flatMap((calendar) => calendar.holidays));
+      const days = trend.days.map((day) => ({ ...day, holiday: holidays.has(day.date) }));
+      res.json({ data: { ...trend, days }, status: 'ok' });
     } catch (e) {
       next(e);
     }

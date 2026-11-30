@@ -161,7 +161,7 @@ export function createApp(deps: AppDeps): Express {
       next(e);
     }
   });
-  app.use('/api/v3/reporting', reportingRoutes(reporting));
+  app.use('/api/v3/reporting', reportingRoutes(reporting, executive));
   app.use('/api/v3/executive', executiveRoutes(executive, deps.dashboard));
   app.use('/api/v3/lines', linesRoutes(linesRepo, conmasRepo, deps.dashboard, settingsService));
   app.use('/api/v3/planning', planningRoutes(deps.dashboard));
