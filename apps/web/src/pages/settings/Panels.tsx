@@ -346,7 +346,7 @@ function MonthTargets({
   const known = new Set((master.data ?? []).map((l) => l.line_code));
   for (const l of plan.data?.lines ?? []) if (!known.has(l.line_code)) lines.set(l.line_code, '');
   const needle = search.trim().toLowerCase();
-  const visible = [...lines].filter(
+  const filteredLines = [...lines].filter(
     ([code, product]) => `${code} ${product}`.toLowerCase().includes(needle) && (!missing || !saved.has('line:' + code)),
   );
   const error = master.error || plan.error || calendar.error;
@@ -438,7 +438,7 @@ function MonthTargets({
               </tr>
             </thead>
             <tbody>
-              {visible.map(([code, product]) => {
+              {filteredLines.map(([code, product]) => {
                 const id = 'line:' + code;
                 const d = value(id);
                 return (
@@ -468,7 +468,7 @@ function MonthTargets({
             </tbody>
           </table>
         </div>
-        {!visible.length && !error ? <p>{ready ? 'Tidak ada line yang cocok.' : 'Memuat target…'}</p> : null}
+        {!filteredLines.length && !error ? <p>{ready ? 'Tidak ada line yang cocok.' : 'Memuat target…'}</p> : null}
       </section>
     </>
   );
