@@ -112,3 +112,19 @@ html:has(.department-tv)::-webkit-scrollbar { display: none; }
 
 .settings-readonly { border: 0; margin: 0; padding: 0; min-width: 0; }
 .settings-readonly .settings-save { display: none; }
+
+/* ---- Pengaturan: form Jam shift (dikelompokkan, label di atas input, grid responsif) ---- */
+.shift-form { display: grid; gap: 14px; margin-top: 14px; }
+.shift-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.shift-form legend { padding: 0; margin-bottom: 12px; font-size: 15px; font-weight: 700; }
+.shift-groups { display: grid; gap: 14px; }
+.shift-group { min-width: 0; border: 1px solid var(--bd); border-radius: 10px; padding: 12px 14px 14px; background: var(--bg); }
+.shift-group h4 { margin: 0; font-size: 13px; }
+.shift-group > p { margin: 2px 0 12px; font-size: 12px; color: var(--dim); }
+.shift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px 12px; }
+.shift-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.shift-field label { font-size: 12px; font-weight: 650; color: var(--dim); }
+.shift-field input { width: 100%; min-width: 0; min-height: 40px; }
+.shift-form fieldset:disabled .shift-field input { opacity: 0.65; }
+.shift-form > .btn { justify-self: start; }
+.shift-status { margin: 0; min-height: 1.2em; font-size: 12px; color: var(--dim); }

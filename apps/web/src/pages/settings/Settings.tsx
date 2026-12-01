@@ -263,16 +263,38 @@ function LocationSelect({ site, set }: { site: string; set: (s: string) => void 
     </label>
   );
 }
-const shiftFields: Record<string, string> = {
-  shift2StartHour: '2 shift · mulai pagi',
-  shift2EndHourWeekday: 'Selesai pagi',
-  shift2EndHourFriday: 'Selesai pagi hari Jumat',
-  shift2NightStartHour: 'Mulai malam',
-  shift3StartHour: '3 shift · mulai shift 1',
-  shift3SecondStartHour: 'Mulai shift 2',
-  shift3ThirdStartHour: 'Mulai shift 3',
-  hourlySlotOffset: 'Offset slot jam i-Reporter',
-};
+interface ShiftGroup {
+  readonly title: string;
+  readonly note: string;
+  readonly fields: ReadonlyArray<readonly [key: string, label: string]>;
+}
+const SHIFT_GROUPS: readonly ShiftGroup[] = [
+  {
+    title: '2 shift',
+    note: 'Jam dalam format 24 jam (0–23).',
+    fields: [
+      ['shift2StartHour', 'Mulai pagi'],
+      ['shift2EndHourWeekday', 'Selesai pagi (hari kerja)'],
+      ['shift2EndHourFriday', 'Selesai pagi (Jumat)'],
+      ['shift2NightStartHour', 'Mulai malam'],
+    ],
+  },
+  {
+    title: '3 shift',
+    note: 'Jam dalam format 24 jam (0–23).',
+    fields: [
+      ['shift3StartHour', 'Mulai shift 1'],
+      ['shift3SecondStartHour', 'Mulai shift 2'],
+      ['shift3ThirdStartHour', 'Mulai shift 3'],
+    ],
+  },
+  {
+    title: 'Slot jam i-Reporter',
+    note: 'Penyesuaian pemetaan slot jam i-Reporter. Isi 0 bila tidak ada pergeseran.',
+    fields: [['hourlySlotOffset', 'Offset slot jam']],
+  },
+];
+const SHIFT_KEYS: readonly string[] = SHIFT_GROUPS.flatMap((g) => g.fields.map(([k]) => k));
 function ShiftsPanel() {
   const { me } = useAuth();
   const [site, set] = useState(me?.locations[0] ?? 'internal');
@@ -301,12 +323,12 @@ function ShiftsPanel() {
 function ShiftEditor({ site, initial }: { site: string; initial: Record<string, number> }) {
   const save = useSaveSetting();
   const canEdit = useAuth().can('config.edit');
-  const [values, set] = useState(Object.fromEntries(Object.keys(shiftFields).map((k) => [k, initial[k] ?? 0])));
+  const [values, set] = useState(Object.fromEntries(SHIFT_KEYS.map((k) => [k, initial[k] ?? 0])));
   const [msg, message] = useState('');
   const [busy, setBusy] = useState(false);
   return (
     <form
-      className="settings-form"
+      className="settings-form shift-form"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -322,26 +344,40 @@ function ShiftEditor({ site, initial }: { site: string; initial: Record<string, 
     >
       <fieldset disabled={!canEdit || busy}>
         <legend>Jam shift · {siteName(site)}</legend>
-        {Object.entries(shiftFields).map(([k, label]) => (
-          <label className="settings-field" key={k}>
-            {label}
-            <input
-              required
-              type="number"
-              min={k === 'hourlySlotOffset' ? -12 : 0}
-              max={k === 'hourlySlotOffset' ? 12 : 23}
-              value={values[k]}
-              onChange={(e) => set({ ...values, [k]: Number(e.target.value) })}
-            />
-          </label>
-        ))}
+        <div className="shift-groups">
+          {SHIFT_GROUPS.map((g) => (
+            <section className="shift-group" key={g.title} aria-label={g.title}>
+              <h4>{g.title}</h4>
+              <p>{g.note}</p>
+              <div className="shift-grid">
+                {g.fields.map(([k, label]) => (
+                  <div className="shift-field" key={k}>
+                    <label htmlFor={`shift-${k}`}>{label}</label>
+                    <input
+                      id={`shift-${k}`}
+                      required
+                      type="number"
+                      inputMode="numeric"
+                      min={k === 'hourlySlotOffset' ? -12 : 0}
+                      max={k === 'hourlySlotOffset' ? 12 : 23}
+                      value={values[k]}
+                      onChange={(e) => set({ ...values, [k]: Number(e.target.value) })}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       </fieldset>
       {canEdit && (
         <button className="btn pri" disabled={busy}>
           Simpan jam shift
         </button>
       )}
-      <p role="status">{msg}</p>
+      <p role="status" className="shift-status">
+        {msg}
+      </p>
     </form>
   );
 }
