@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import cookieParser from 'cookie-parser';
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import pino, { type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
@@ -18,6 +18,7 @@ import { authRoutes } from './modules/auth/routes.js';
 import { ExecutiveService } from './modules/executive/executiveService.js';
 import { executiveRoutes } from './modules/executive/routes.js';
 import { exportRoutes } from './modules/export/routes.js';
+import { SITE_NAME } from './modules/export/exportBuilder.js';
 import { LinesRepository } from './modules/masterData/linesRepository.js';
 import { linesRoutes } from './modules/masterData/routes.js';
 import { ColumnSql } from './modules/reporting/columns.js';
@@ -37,6 +38,8 @@ export interface AppDeps {
   readonly availableColumns: ReadonlySet<string>;
   readonly shift: ShiftConfig;
   readonly subcontEnabled: boolean;
+  /** Instance subcont: hanya lokasi 'internal' (view ConMas lokal) yang aktif, dilabeli sebagai lokasi ini. */
+  readonly localSite?: 'sgp' | 'systech';
   readonly syncKeys: { sgp: string; systech: string };
   readonly syncStaleAfterSec: number;
   readonly auth: { sessionTtlHours: number; maxAttempts: number; lockMinutes: number };
@@ -150,24 +153,46 @@ export function createApp(deps: AppDeps): Express {
   app.use('/api/v3', authenticate(authService));
   app.use(
     '/api/v3/auth',
-    authRoutes(authService, deps.dashboard, { cookieSecure: deps.cookieSecure, ...(deps.clock ? { clock: deps.clock } : {}) }),
+    authRoutes(authService, deps.dashboard, {
+      cookieSecure: deps.cookieSecure,
+      ...(deps.clock ? { clock: deps.clock } : {}),
+      ...(deps.localSite ? { localSite: deps.localSite } : {}),
+    }),
   );
   app.use('/api/v3', requireAuth);
   app.get('/api/v3/sites', requirePermission('dashboard.view', 'config.view'), async (req, res, next) => {
     try {
-      const sites = ['internal', 'sgp', 'systech'].filter((s) => canSeeLocation(req.principal?.locations ?? [], s));
+      const sites = (deps.localSite ? ['internal'] : ['internal', 'sgp', 'systech']).filter((s) =>
+        canSeeLocation(req.principal?.locations ?? [], s),
+      );
       res.json({ data: Object.fromEntries(await Promise.all(sites.map(async (s) => [s, await statusOfSite(s)]))), status: 'ok' });
     } catch (e) {
       next(e);
     }
   });
-  app.use('/api/v3/reporting', reportingRoutes(reporting, executive));
-  app.use('/api/v3/executive', executiveRoutes(executive, deps.dashboard));
+  // Instance subcont: data hanya lokasi lokal. Hak admin pusat (approve registrasi, discover line) tetap utuh
+  // karena hanya jalur data yang dipersempit; /access, /settings dan /lines tidak lewat sini.
+  const localOnly: RequestHandler = (req, _res, next) => {
+    if (deps.localSite && req.principal)
+      req.principal = { ...req.principal, locations: req.principal.locations.filter((l) => l === 'internal') };
+    next();
+  };
+  app.use('/api/v3/reporting', localOnly, reportingRoutes(reporting, executive));
+  app.use('/api/v3/executive', localOnly, executiveRoutes(executive, deps.dashboard));
   app.use('/api/v3/lines', linesRoutes(linesRepo, conmasRepo, deps.dashboard, settingsService));
   app.use('/api/v3/planning', planningRoutes(deps.dashboard));
   app.use('/api/v3/settings', settingsRoutes(deps.dashboard, settingsService));
   app.use('/api/v3/access', accessRoutes(deps.dashboard, { pairingTtlMin: deps.pairingTtlMin }));
-  app.use('/api/v3/export', exportRoutes(reporting, executive, deps.dashboard));
+  app.use(
+    '/api/v3/export',
+    localOnly,
+    exportRoutes(
+      reporting,
+      executive,
+      deps.dashboard,
+      deps.localSite ? { ...SITE_NAME, internal: SITE_NAME[deps.localSite] ?? 'internal' } : SITE_NAME,
+    ),
+  );
 
   // Web SPA (hash router): file statis + index.html untuk path non-API.
   const webDir = deps.webDistDir ? path.resolve(deps.webDistDir) : undefined;

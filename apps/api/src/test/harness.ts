@@ -27,7 +27,9 @@ export interface Harness {
 
 export const DEFAULT_NOW = Date.UTC(2026, 10, 24, 3, 0); // 2026-11-24 10:00 WIB (Selasa)
 
-export async function createHarness(opts: { now?: number; subcontEnabled?: boolean; dropColumns?: string[] } = {}): Promise<Harness> {
+export async function createHarness(
+  opts: { now?: number; subcontEnabled?: boolean; dropColumns?: string[]; localSite?: 'sgp' | 'systech' } = {},
+): Promise<Harness> {
   const dashboardDb = newDashboardMemDb();
   dashboardDb.public.none(
     `INSERT INTO lines (line_code, shift_scheme, location) VALUES ('L01', 2, 'internal'), ('L02', 2, 'internal'), ('L03', 3, 'internal'), ('S01', 2, 'sgp')`,
@@ -75,6 +77,7 @@ export async function createHarness(opts: { now?: number; subcontEnabled?: boole
     availableColumns: available,
     shift: DEFAULT_SHIFT_CONFIG,
     subcontEnabled: opts.subcontEnabled ?? false,
+    ...(opts.localSite ? { localSite: opts.localSite } : {}),
     syncKeys: { sgp: 'sgp-key-123456', systech: 'systech-key-123456' },
     syncStaleAfterSec: 300,
     auth: { sessionTtlHours: 12, maxAttempts: 3, lockMinutes: 15 },

@@ -3,7 +3,7 @@ import { Shell } from './shell/Shell';
 import { useAuth } from './lib/auth';
 import { useConfig } from './lib/kpi';
 import { parseRoute, useRoute, type Route } from './lib/router';
-import { visibleSites } from './lib/sites';
+import { siteName, visibleSites } from './lib/sites';
 import { Executive } from './pages/Executive';
 import { Export } from './pages/Export';
 import { Hub } from './pages/Hub';
@@ -46,7 +46,7 @@ function TvHeader({ title, device }: { readonly title: string; readonly device: 
   return (
     <header className="tv-head">
       <div className="tv-head-title">
-        <span className="tv-eyebrow">Hirose Internal · TV Departemen</span>
+        <span className="tv-eyebrow">{siteName('internal')} · TV Departemen</span>
         <h1>{title}</h1>
       </div>
       <div className="tv-head-meta">

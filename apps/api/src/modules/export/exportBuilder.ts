@@ -19,7 +19,7 @@ export interface ExportFilters {
 
 export type ExportRow = Record<string, Cell>;
 
-const SITE_NAME: Readonly<Record<string, string>> = { internal: 'Hirose Internal', sgp: 'Subcont SGP', systech: 'Subcont Systech' };
+export const SITE_NAME: Readonly<Record<string, string>> = { internal: 'Hirose Internal', sgp: 'Subcont SGP', systech: 'Subcont Systech' };
 
 export function lineMatcher(filter: string): (code: string) => boolean {
   const prefixes = filter
@@ -38,7 +38,12 @@ const shiftName = (label: string | null): string => {
   return p ? `Shift ${p.shiftNum}` : (label ?? '—');
 };
 
-export async function buildExportRows(f: ExportFilters, root: ReportingService, executive: ExecutiveService): Promise<ExportRow[]> {
+export async function buildExportRows(
+  f: ExportFilters,
+  root: ReportingService,
+  executive: ExecutiveService,
+  siteNames: Readonly<Record<string, string>> = SITE_NAME,
+): Promise<ExportRow[]> {
   const match = lineMatcher(f.lines);
   const sites = f.locations;
   const out: ExportRow[] = [];
@@ -54,7 +59,7 @@ export async function buildExportRows(f: ExportFilters, root: ReportingService, 
         period: `${y}-${String(m).padStart(2, '0')}`,
         cutoff: l.daily?.date ?? null,
         day: l.daily?.date ?? null,
-        lok: SITE_NAME[l.tempat] ?? l.tempat,
+        lok: siteNames[l.tempat] ?? l.tempat,
         daily: l.daily?.actual ?? null,
         actual,
         monthly: l.target,
@@ -72,7 +77,7 @@ export async function buildExportRows(f: ExportFilters, root: ReportingService, 
   for (const site of sites) {
     if ((await root.statusOfSite(site, f.start, f.end)) !== 'ok') continue;
     const reporting = await root.forSite(site);
-    const lok = SITE_NAME[site] ?? site;
+    const lok = siteNames[site] ?? site;
     if (f.ds === 'loc_day' || f.ds === 'line_day') {
       const { lines, rows } = await reporting.lineMetrics(f.start, f.end, { location: site, perDay: f.agg === 'day' });
       const product = new Map(lines.map((l) => [l.line_code, l.product]));

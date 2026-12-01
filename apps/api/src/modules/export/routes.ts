@@ -9,7 +9,7 @@ import { isUniqueViolation } from '../../db/optimistic.js';
 import { recordAudit } from '../audit/auditService.js';
 import type { ExecutiveService } from '../executive/executiveService.js';
 import type { ReportingService } from '../reporting/reportingService.js';
-import { buildExportRows, type ExportFilters } from './exportBuilder.js';
+import { buildExportRows, SITE_NAME, type ExportFilters } from './exportBuilder.js';
 import { renderTable, type Table } from './exportService.js';
 
 const MAX_ROWS = 100_000;
@@ -45,7 +45,12 @@ function check(req: Request, b: Body): void {
   for (const l of b.locations) if (!canSeeLocation(req.principal?.locations ?? [], l)) throw forbidden('Lokasi di luar cakupan akun Anda');
 }
 
-async function buildTable(b: Body, reporting: ReportingService, executive: ExecutiveService): Promise<Table> {
+async function buildTable(
+  b: Body,
+  reporting: ReportingService,
+  executive: ExecutiveService,
+  siteNames: Readonly<Record<string, string>>,
+): Promise<Table> {
   const filters: ExportFilters = {
     ds: b.ds,
     start: b.start,
@@ -56,13 +61,18 @@ async function buildTable(b: Body, reporting: ReportingService, executive: Execu
     shift: b.shift,
     agg: b.agg,
   };
-  const rows = (await buildExportRows(filters, reporting, executive)).slice(0, MAX_ROWS);
+  const rows = (await buildExportRows(filters, reporting, executive, siteNames)).slice(0, MAX_ROWS);
   const spec = EXPORT_DATASETS[b.ds].cols as readonly (readonly [string, string, boolean, boolean?])[];
   const cols = b.columns.map((k) => spec.find((c) => c[0] === k)).filter((c): c is (typeof spec)[number] => c !== undefined);
   return { columns: cols.map((c) => c[1]), rows: rows.map((r) => cols.map((c) => r[c[0]] ?? null)) };
 }
 
-export function exportRoutes(reporting: ReportingService, executive: ExecutiveService, pool: DbPool): Router {
+export function exportRoutes(
+  reporting: ReportingService,
+  executive: ExecutiveService,
+  pool: DbPool,
+  siteNames: Readonly<Record<string, string>> = SITE_NAME,
+): Router {
   const r = Router();
   const can = requirePermission('export.run');
 
@@ -71,7 +81,7 @@ export function exportRoutes(reporting: ReportingService, executive: ExecutiveSe
     try {
       const b = parseInput(exportBody, req.body);
       check(req, b);
-      const table = await buildTable(b, reporting, executive);
+      const table = await buildTable(b, reporting, executive, siteNames);
       const limit = Math.min(40, Number(req.query['limit'] ?? 8) || 8);
       res.json({ data: { columns: table.columns, rows: table.rows.slice(0, limit), total: table.rows.length }, status: 'ok' });
     } catch (e) {
@@ -83,7 +93,7 @@ export function exportRoutes(reporting: ReportingService, executive: ExecutiveSe
     try {
       const b = parseInput(exportBody, req.body);
       check(req, b);
-      const table = await buildTable(b, reporting, executive);
+      const table = await buildTable(b, reporting, executive, siteNames);
       const file = await renderTable(table, b.format, EXPORT_DATASETS[b.ds].t);
       await recordAudit(pool, req, {
         action: 'export.run',

@@ -10,7 +10,11 @@ import type { AuthService } from './authService.js';
 import { REGISTER_ACCEPTED_MESSAGE, registerSchema, registerUser } from './registration.js';
 import { hashToken, newToken } from './tokens.js';
 
-export function authRoutes(auth: AuthService, pool: DbPool, opts: { cookieSecure: boolean; clock?: () => number }): Router {
+export function authRoutes(
+  auth: AuthService,
+  pool: DbPool,
+  opts: { cookieSecure: boolean; clock?: () => number; localSite?: 'sgp' | 'systech' },
+): Router {
   const r = Router();
   const loginLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false });
 
@@ -65,6 +69,7 @@ export function authRoutes(auth: AuthService, pool: DbPool, opts: { cookieSecure
         role: p.roleCode,
         permissions: [...p.permissions],
         locations: p.locations,
+        instance: opts.localSite ? { site: opts.localSite } : null,
         menus: p.menus ?? [],
         line: p.line ?? null,
         screen: p.screen ?? null,

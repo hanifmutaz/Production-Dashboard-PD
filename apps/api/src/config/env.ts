@@ -28,6 +28,8 @@ const envSchema = z
 
     SOURCE_NAME: z.enum(['internal', 'sgp', 'systech']).default('internal'),
     SUBCONT_ENABLED: bool,
+    /** Instance subcont: view ConMas lokal dipakai sebagai lokasi 'internal' tetapi dilabeli & dibatasi sebagai lokasi ini. Kosong = dashboard pusat Hirose. */
+    LOCAL_SITE: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['sgp', 'systech']).optional()),
     SYNC_KEY_SGP: z.string().default(''),
     SYNC_KEY_SYSTECH: z.string().default(''),
     SYNC_STALE_AFTER_SEC: z.coerce.number().int().positive().default(300),

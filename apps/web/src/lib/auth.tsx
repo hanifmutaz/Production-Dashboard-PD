@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from './api';
 import { validLocationScope } from '@v3/shared';
+import { setInstanceSite } from './sites';
 
 export interface Me {
   readonly kind: 'user' | 'device';
@@ -8,6 +9,8 @@ export interface Me {
   readonly role: string;
   readonly permissions: readonly string[];
   readonly locations: readonly string[];
+  /** Instance subcont (LOCAL_SITE di server); null = dashboard pusat. */
+  readonly instance?: { readonly site: string } | null;
   /** Menu Custom Role (kosong = semua). */
   readonly menus: readonly string[];
   /** Perangkat kiosk: line yang ditampilkan. */
@@ -60,7 +63,10 @@ export function AuthProvider({ children }: { readonly children: ReactNode }) {
     const request = ++latest.current;
     try {
       const { data } = await api.get<Me>('/api/v3/auth/me');
-      if (request === latest.current) setMe(data);
+      if (request === latest.current) {
+        setInstanceSite(data?.instance?.site);
+        setMe(data);
+      }
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 401)) throw e;
       if (request === latest.current) setMe(null);

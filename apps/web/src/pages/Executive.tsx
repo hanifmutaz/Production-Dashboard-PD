@@ -4,7 +4,7 @@ import { AchievementCaption, AchievementLegend, achievementBand, achievementLabe
 import { useAuth } from '../lib/auth';
 import { fd, fmt, MON, P, pct } from '../lib/format';
 import { Icon } from '../lib/icons';
-import { SITE_INFO, type Site } from '../lib/sites';
+import { SITE_INFO, siteName, type Site } from '../lib/sites';
 import { WorkCalendar } from './WorkCalendar';
 
 // Port executiveView() mockup → data dari GET /api/v3/executive/month.
@@ -54,7 +54,7 @@ function toRows(data: ApiMonth): Row[] {
       const running = ok ? (l.achievement?.targetHariIni ?? null) : null;
       return {
         key: l.tempat,
-        name: SITE_INFO[l.tempat].name,
+        name: siteName(l.tempat),
         color: SITE_INFO[l.tempat].color,
         status: l.status,
         days: l.workingDays,

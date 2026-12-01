@@ -46,3 +46,22 @@ Migration upstream 1732800000000_user_registration.sql harus diterapkan dengan n
 ## Rollback
 
 Stop aplikasi. Kembali ke branch lama atau revert commit patch. Pulihkan backup DB jika perubahan scope perlu dikembalikan. Jangan buka akses subcont pada versi lama yang menganggap scope kosong sebagai akses global.
+
+## Instance subcont (`LOCAL_SITE`)
+
+Subcont dapat menjalankan dashboard sendiri di servernya dan dibuka lewat IP LAN mereka. Isi `.env` instance itu:
+
+```
+LOCAL_SITE=sgp                       # atau systech
+DB_VIEW_NAME=view_report_1127        # systech: view_report_1677
+REPORT_COLUMNS_PATH=config/reportColumns.subcont.cjs
+SUBCONT_ENABLED=false
+```
+
+Perilaku:
+
+- View ConMas lokal dipakai sebagai kunci `internal`, tetapi tampil sebagai "Subcont SGP"/"Subcont Systech" (UI, TV, export).
+- `/sites`, Executive, reporting, dan export hanya melayani `internal`; lokasi lain tidak ada di instance ini.
+- Hak admin pusat di instance itu (approve registrasi, discover line, role, audit) tetap utuh, karena hanya jalur data yang dipersempit.
+- Dashboard pusat Hirose tidak berubah selama `LOCAL_SITE` kosong.
+- Pengirim ke Hirose (`subcont:push`, `.env.subcont`) tetap proses terpisah.

@@ -29,6 +29,7 @@ async function main(): Promise<void> {
     availableColumns: available,
     shift: shiftConfigFromEnv(env),
     subcontEnabled: env.SUBCONT_ENABLED,
+    ...(env.LOCAL_SITE ? { localSite: env.LOCAL_SITE } : {}),
     syncKeys: { sgp: env.SYNC_KEY_SGP, systech: env.SYNC_KEY_SYSTECH },
     syncStaleAfterSec: env.SYNC_STALE_AFTER_SEC,
     auth: { sessionTtlHours: env.SESSION_TTL_HOURS, maxAttempts: env.LOGIN_MAX_ATTEMPTS, lockMinutes: env.LOGIN_LOCK_MINUTES },
