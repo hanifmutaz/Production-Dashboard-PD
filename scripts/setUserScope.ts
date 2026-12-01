@@ -22,8 +22,7 @@ async function main(): Promise<void> {
     if (result.rows.length !== 1) throw new Error('Akun tidak ditemukan atau ambigu. Tidak ada perubahan.');
     const id = Number(result.rows[0]['id']);
     await client.query('DELETE FROM user_site_scope WHERE user_id = $1', [id]);
-    for (const site of locations)
-      await client.query('INSERT INTO user_site_scope (user_id, location) VALUES ($1, $2)', [id, site]);
+    for (const site of locations) await client.query('INSERT INTO user_site_scope (user_id, location) VALUES ($1, $2)', [id, site]);
     await client.query('UPDATE users SET version = version + 1 WHERE id = $1', [id]);
     await client.query('DELETE FROM sessions WHERE user_id = $1', [id]);
     await client.query('DELETE FROM device_pairing_codes WHERE created_by = $1 AND consumed_at IS NULL', [id]);

@@ -143,53 +143,55 @@ function LocationCharts({
         <div className="sb">{trendLabel} · pcs</div>
         <HubTrend days={days} series={series} />
       </section>
-      {multi && (<div className="hub-output-side">
-        <section className="card">
-          <h2>Output Actual vs Plan per Lokasi</h2>
-          <div className="sb">{label} · pcs</div>
-          {rows.map(({ site, s }) => (
-            <div className="hub-comparison" key={site}>
-              <span className="hub-comparison-label">{siteName(site)}</span>
-              <div>
-                {track(s?.output_plan ?? 0, maxOutput, 'is-plan')}
-                {track(s?.output_actual ?? 0, maxOutput)}
-              </div>
-              <div className="hub-comparison-values">
-                <small>
-                  <span className="sr">Plan </span>
-                  {s ? fmt(s.output_plan) : '—'}
-                </small>
-                <strong>
-                  <span className="sr">Actual </span>
-                  {s ? fmt(s.output_actual) : '—'}
-                </strong>
-              </div>
-            </div>
-          ))}
-          <Lgd
-            items={[
-              ['Plan', 'var(--hub-plan-bar)'],
-              ['Actual', 'var(--acc)'],
-            ]}
-          />
-        </section>
-        <section className="card">
-          <h2>Bekidoritsu per Lokasi</h2>
-          <div className="sb">{label}</div>
-          {rows.map(({ site, s }) => {
-            const p = s ? pctOf(s.output_actual, s.output_plan) : null;
-            return (
+      {multi && (
+        <div className="hub-output-side">
+          <section className="card">
+            <h2>Output Actual vs Plan per Lokasi</h2>
+            <div className="sb">{label} · pcs</div>
+            {rows.map(({ site, s }) => (
               <div className="hub-comparison" key={site}>
                 <span className="hub-comparison-label">{siteName(site)}</span>
-                {track(p ?? 0, 105, 'hub-comparison-target', band(p))}
-                <strong className="hub-comparison-values">
-                  <AchievementValue value={p} />
-                </strong>
+                <div>
+                  {track(s?.output_plan ?? 0, maxOutput, 'is-plan')}
+                  {track(s?.output_actual ?? 0, maxOutput)}
+                </div>
+                <div className="hub-comparison-values">
+                  <small>
+                    <span className="sr">Plan </span>
+                    {s ? fmt(s.output_plan) : '—'}
+                  </small>
+                  <strong>
+                    <span className="sr">Actual </span>
+                    {s ? fmt(s.output_actual) : '—'}
+                  </strong>
+                </div>
               </div>
-            );
-          })}
-        </section>
-      </div>)}
+            ))}
+            <Lgd
+              items={[
+                ['Plan', 'var(--hub-plan-bar)'],
+                ['Actual', 'var(--acc)'],
+              ]}
+            />
+          </section>
+          <section className="card">
+            <h2>Bekidoritsu per Lokasi</h2>
+            <div className="sb">{label}</div>
+            {rows.map(({ site, s }) => {
+              const p = s ? pctOf(s.output_actual, s.output_plan) : null;
+              return (
+                <div className="hub-comparison" key={site}>
+                  <span className="hub-comparison-label">{siteName(site)}</span>
+                  {track(p ?? 0, 105, 'hub-comparison-target', band(p))}
+                  <strong className="hub-comparison-values">
+                    <AchievementValue value={p} />
+                  </strong>
+                </div>
+              );
+            })}
+          </section>
+        </div>
+      )}
     </div>
   );
 }
@@ -323,7 +325,10 @@ export function Hub() {
         <section className="hub-panel" id={`hub-panel-${k}`} role="tabpanel" aria-labelledby={`hub-tab-${k}`} hidden={period !== k} key={k}>
           {period === k ? (
             <>
-              <Sec t={k === 'daily' ? 'Kinerja Produksi Harian' : 'Kinerja Produksi Periode'} s={multi ? 'akumulasi seluruh lokasi' : siteName(visible[0] ?? '')}>
+              <Sec
+                t={k === 'daily' ? 'Kinerja Produksi Harian' : 'Kinerja Produksi Periode'}
+                s={multi ? 'akumulasi seluruh lokasi' : siteName(visible[0] ?? '')}
+              >
                 {currentSummary.error ? (
                   <button className="btn" type="button" onClick={currentSummary.reload}>
                     Muat ulang
@@ -339,7 +344,10 @@ export function Hub() {
               <LocationCharts rows={rows} days={dayList(trendFrom, end)} trend={trend} label={label} />
               <div className="card np">
                 <div style={{ padding: '16px 18px 6px' }}>
-                  <h2>{k === 'daily' ? 'Ringkasan Kinerja Harian' : 'Ringkasan Kinerja Periode'}{multi ? ' per Lokasi' : ''}</h2>
+                  <h2>
+                    {k === 'daily' ? 'Ringkasan Kinerja Harian' : 'Ringkasan Kinerja Periode'}
+                    {multi ? ' per Lokasi' : ''}
+                  </h2>
                   <div className="sb" style={{ margin: 0 }}>
                     {label}
                   </div>

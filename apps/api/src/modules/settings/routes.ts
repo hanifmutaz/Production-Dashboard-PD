@@ -21,8 +21,7 @@ function visibleSettings(rows: Record<string, unknown>[], locations: readonly st
     if (key === 'config.kpi' || key === 'line_status') return [row];
     const value = z.record(z.string(), z.unknown()).safeParse(row['value']);
     if (!value.success) return [];
-    if (key === 'config.general')
-      return [{ ...row, value: { name: value.data['name'], department: value.data['department'] } }];
+    if (key === 'config.general') return [{ ...row, value: { name: value.data['name'], department: value.data['department'] } }];
     if (key === 'config.display') {
       const { kioskLine: _kioskLine, ...rest } = value.data;
       void _kioskLine;
@@ -31,10 +30,14 @@ function visibleSettings(rows: Record<string, unknown>[], locations: readonly st
     if (key === 'config.alerts' || key === 'config.machines') {
       const list = z.array(z.record(z.string(), z.unknown())).safeParse(value.data['rows']);
       if (!list.success) return [];
-      return [{
-        ...row,
-        value: { rows: list.data.filter((item) => locations.includes(String(item['site'])) || (key === 'config.alerts' && !item['site'])) },
-      }];
+      return [
+        {
+          ...row,
+          value: {
+            rows: list.data.filter((item) => locations.includes(String(item['site'])) || (key === 'config.alerts' && !item['site'])),
+          },
+        },
+      ];
     }
     return [];
   });

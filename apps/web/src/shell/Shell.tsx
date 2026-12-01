@@ -165,7 +165,8 @@ export function Shell({ route, children }: { readonly route: Route; readonly chi
                         { id: `master-${k}`, t: 'Master Dashboard', ic: 'gauge' },
                         { id: `stoptime-${k}`, t: 'Stoptime', ic: 'clock' },
                       ];
-                      if (visible.length === 1) return ch.filter((c) => allowed(c.id)).map((c) => <Item key={c.id} c={c} current={current} />);
+                      if (visible.length === 1)
+                        return ch.filter((c) => allowed(c.id)).map((c) => <Item key={c.id} c={c} current={current} />);
                       const on = ch.some((c) => c.id === current);
                       const op = Boolean(open[k]);
                       return [

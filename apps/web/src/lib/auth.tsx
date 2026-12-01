@@ -27,7 +27,9 @@ export function allowedRoute(me: Me | null, r: string): boolean {
   if (me.kind === 'device') return r === 'line' || (me.line !== null && r === `line-${me.line.toLowerCase()}`);
   if (
     r === 'settings' &&
-    !['config.view', 'config.edit', 'users.manage', 'devices.manage', ...(me.locations.length === 3 ? ['audit.view'] : [])].some((p) => me.permissions.includes(p))
+    !['config.view', 'config.edit', 'users.manage', 'devices.manage', ...(me.locations.length === 3 ? ['audit.view'] : [])].some((p) =>
+      me.permissions.includes(p),
+    )
   )
     return false;
   if (r === 'export' && !me.permissions.includes('export.run')) return false;

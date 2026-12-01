@@ -393,18 +393,22 @@ function MonthTargets({
       <section className="settings-card settings-list">
         <header>
           <h3>Target per line</h3>
-          {visible.length > 1 && (<select
-            aria-label="Lokasi target line"
-            value={site}
-            disabled={busy || pending.length > 0}
-            onChange={(e) => setSite(e.target.value)}
-          >
-            {visible.filter((s) => sites[s]).map((s) => (
-              <option key={s} value={s}>
-                {siteName(s)}
-              </option>
-            ))}
-          </select>)}
+          {visible.length > 1 && (
+            <select
+              aria-label="Lokasi target line"
+              value={site}
+              disabled={busy || pending.length > 0}
+              onChange={(e) => setSite(e.target.value)}
+            >
+              {visible
+                .filter((s) => sites[s])
+                .map((s) => (
+                  <option key={s} value={s}>
+                    {siteName(s)}
+                  </option>
+                ))}
+            </select>
+          )}
           {canEdit && (
             <button type="button" className="btn" disabled={!ready || busy || !pending.length} onClick={() => void save()}>
               {busy ? 'Menyimpan…' : `Simpan perubahan${pending.length ? ` (${pending.length})` : ''}`}
@@ -649,7 +653,13 @@ export function UsersPanel() {
           lookups={{ lines: [], products: [], roles: roleOpts }}
           record={
             rec
-              ? { id: rec.id, email: rec.email ?? '', name: rec.display_name, role: rec.role, site: locList(rec.locations).length === 3 ? 'all' : locList(rec.locations)[0] ?? '' }
+              ? {
+                  id: rec.id,
+                  email: rec.email ?? '',
+                  name: rec.display_name,
+                  role: rec.role,
+                  site: locList(rec.locations).length === 3 ? 'all' : (locList(rec.locations)[0] ?? ''),
+                }
               : { role: 'viewer', site: visible.length === 1 ? visible[0] : '' }
           }
           onCancel={() => setEditing(null)}
@@ -1075,11 +1085,13 @@ export function DevicesPanel({ lines }: { readonly lines: readonly string[] }) {
                 setCode(null);
               }}
             >
-              {Object.entries(deviceScreens).filter(([key]) => global || key === 'line').map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
+              {Object.entries(deviceScreens)
+                .filter(([key]) => global || key === 'line')
+                .map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
             </select>
           </label>
           {screen === 'line' && (

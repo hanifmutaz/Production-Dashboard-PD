@@ -26,7 +26,11 @@ describe('otorisasi per role (INV-004)', () => {
     ['put', '/api/v3/executive/calendar', { year: 2026, month: 11, tempat: 'internal', holidays: [] }],
     ['put', '/api/v3/lines/L09', { shift_scheme: 2, tempat: 'internal' }],
     ['put', '/api/v3/settings/kpi', { value: { oee: 85 } }],
-    ['post', '/api/v3/access/users', { email: 'baru1@example.test', display_name: 'Baru', password: 'password-panjang-1', role: 'viewer', locations: ['internal'] }],
+    [
+      'post',
+      '/api/v3/access/users',
+      { email: 'baru1@example.test', display_name: 'Baru', password: 'password-panjang-1', role: 'viewer', locations: ['internal'] },
+    ],
     ['post', '/api/v3/access/devices/pairing-codes', {}],
   ];
 

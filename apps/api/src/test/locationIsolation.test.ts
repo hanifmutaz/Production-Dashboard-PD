@@ -34,9 +34,17 @@ describe('location isolation', () => {
     expect(users.status).toBe(200);
     expect(users.body.data.map((row: { locations: string[] }) => row.locations)).toEqual([[site]]);
     expect((await local.patch(`/api/v3/access/users/${foreignId}`, { role: 'viewer', version: 1 })).status).toBe(403);
-    expect((await local.post('/api/v3/access/users', {
-      email: 'new@example.test', display_name: 'New', password: 'password-panjang-1', role: 'viewer', locations: [foreign],
-    })).status).toBe(403);
+    expect(
+      (
+        await local.post('/api/v3/access/users', {
+          email: 'new@example.test',
+          display_name: 'New',
+          password: 'password-panjang-1',
+          role: 'viewer',
+          locations: [foreign],
+        })
+      ).status,
+    ).toBe(403);
     expect((await local.get('/api/v3/access/registrations')).status).toBe(403);
     expect((await local.get('/api/v3/access/audit')).status).toBe(403);
     expect((await local.get('/api/v3/lines/discover')).status).toBe(403);

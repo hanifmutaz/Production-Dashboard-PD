@@ -37,16 +37,15 @@ export function SettingField({
             ? limit
             : []
         : type === 'site'
-          ? [...(section === 'users' && visible.length > 1 ? [['all', 'Hirose · Semua lokasi'] as const] : []), ...visible.map((s) => [s, siteName(s)] as const)]
+          ? [
+              ...(section === 'users' && visible.length > 1 ? [['all', 'Hirose · Semua lokasi'] as const] : []),
+              ...visible.map((s) => [s, siteName(s)] as const),
+            ]
           : type === 'product'
             ? lookups.products
             : lookups.lines.map((l) => [l, l] as const);
     const empty =
-      section === 'planning' && type === 'line'
-        ? 'Seluruh lokasi'
-        : section === 'alerts'
-          ? 'Semua lokasi'
-          : `Pilih ${label.toLowerCase()}`;
+      section === 'planning' && type === 'line' ? 'Seluruh lokasi' : section === 'alerts' ? 'Semua lokasi' : `Pilih ${label.toLowerCase()}`;
     control = (
       <select id={id} name={key} defaultValue={String(value)} {...(optional ? {} : { required: true })}>
         {type === 'enum' ? null : <option value="">{empty}</option>}

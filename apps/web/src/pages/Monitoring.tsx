@@ -365,79 +365,81 @@ export function Monitoring({ site }: { readonly site: string }) {
             ))}
           </div>
         </section>
-        {multi && (<section className="panel site-kpi-summary" aria-labelledby="site-kpi-title">
-          <header className="module-head">
-            <h2 id="site-kpi-title">KPI per Lokasi</h2>
-            <small className="site-compare-key">Garis target 100%</small>
-          </header>
-          <div className="site-kpi-scroll" tabIndex={0} role="region" aria-labelledby="site-kpi-title">
-            <table className="site-kpi-table" role="table">
-              <thead role="rowgroup">
-                <tr role="row">
-                  {['Lokasi', 'Output Plan', 'Output Actual', 'Gap', 'Bekidoritsu', 'Line di Bawah Target'].map((h) => (
-                    <th scope="col" role="columnheader" key={h}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody id="site-kpi-rows" role="rowgroup">
-                {siteTotals.map(({ site: s, actual, plan, gap, behind, measured }) => {
-                  const text = pct(actual, plan);
-                  return (
-                    <tr role="row" key={s}>
-                      <th scope="row" role="rowheader">
-                        {siteName(s)}
-                        {sites[s] !== 'ok' ? <small> · {sites[s] === 'on_hold' ? 'On Hold' : 'Menunggu sinkronisasi'}</small> : null}
+        {multi && (
+          <section className="panel site-kpi-summary" aria-labelledby="site-kpi-title">
+            <header className="module-head">
+              <h2 id="site-kpi-title">KPI per Lokasi</h2>
+              <small className="site-compare-key">Garis target 100%</small>
+            </header>
+            <div className="site-kpi-scroll" tabIndex={0} role="region" aria-labelledby="site-kpi-title">
+              <table className="site-kpi-table" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    {['Lokasi', 'Output Plan', 'Output Actual', 'Gap', 'Bekidoritsu', 'Line di Bawah Target'].map((h) => (
+                      <th scope="col" role="columnheader" key={h}>
+                        {h}
                       </th>
-                      {kcell('Output Plan', output(plan))}
-                      {kcell('Output Actual', output(actual))}
-                      {kcell(
-                        'Gap',
-                        <>
-                          {signed(gap)}
-                          {gap !== null ? <small> pcs</small> : null}
-                        </>,
-                      )}
-                      {kcell(
-                        'Bekidoritsu',
-                        text === '—' ? (
-                          <strong>—</strong>
-                        ) : (
-                          <span className={`site-compare ${band(actual, plan)}`} title={achievementLabel(ratio(actual, plan), kpi)}>
-                            <span
-                              className="site-compare-track"
-                              aria-hidden="true"
-                              style={{
-                                ['--target-mark' as string]: scale(1),
-                                ['--actual-progress' as string]: scale(attainment(actual, plan)),
-                              }}
-                            >
-                              <i className="site-compare-fill"></i>
-                            </span>
-                            <strong>{text}</strong>
-                          </span>
-                        ),
-                      )}
-                      {kcell(
-                        'Line di Bawah Target',
-                        <strong>
-                          {measured ? (
-                            <>
-                              {fmt(behind)} / {fmt(measured)} <small>line</small>
-                            </>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody id="site-kpi-rows" role="rowgroup">
+                  {siteTotals.map(({ site: s, actual, plan, gap, behind, measured }) => {
+                    const text = pct(actual, plan);
+                    return (
+                      <tr role="row" key={s}>
+                        <th scope="row" role="rowheader">
+                          {siteName(s)}
+                          {sites[s] !== 'ok' ? <small> · {sites[s] === 'on_hold' ? 'On Hold' : 'Menunggu sinkronisasi'}</small> : null}
+                        </th>
+                        {kcell('Output Plan', output(plan))}
+                        {kcell('Output Actual', output(actual))}
+                        {kcell(
+                          'Gap',
+                          <>
+                            {signed(gap)}
+                            {gap !== null ? <small> pcs</small> : null}
+                          </>,
+                        )}
+                        {kcell(
+                          'Bekidoritsu',
+                          text === '—' ? (
+                            <strong>—</strong>
                           ) : (
-                            '—'
-                          )}
-                        </strong>,
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>)}
+                            <span className={`site-compare ${band(actual, plan)}`} title={achievementLabel(ratio(actual, plan), kpi)}>
+                              <span
+                                className="site-compare-track"
+                                aria-hidden="true"
+                                style={{
+                                  ['--target-mark' as string]: scale(1),
+                                  ['--actual-progress' as string]: scale(attainment(actual, plan)),
+                                }}
+                              >
+                                <i className="site-compare-fill"></i>
+                              </span>
+                              <strong>{text}</strong>
+                            </span>
+                          ),
+                        )}
+                        {kcell(
+                          'Line di Bawah Target',
+                          <strong>
+                            {measured ? (
+                              <>
+                                {fmt(behind)} / {fmt(measured)} <small>line</small>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </strong>,
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
         <section className="panel" id="matrix-panel" aria-labelledby="matrix-title">
           <header className="module-head">
             <div>
@@ -468,25 +470,31 @@ export function Monitoring({ site }: { readonly site: string }) {
               </button>
             </div>
           </header>
-          {multi && (<div className="matrix-locations" id="location-tabs" role="tablist" aria-label="Lokasi Target vs Actual">
-            {(['all', ...visible] as string[]).map((id) => (
-              <button
-                key={id}
-                type="button"
-                className="location-tab"
-                id={`location-tab-${id}`}
-                role="tab"
-                data-location={id}
-                aria-controls="location-table"
-                aria-selected={state.location === id}
-                tabIndex={state.location === id ? 0 : -1}
-                onClick={() => set({ location: id, line: '', shift: 0 })}
-              >
-                {id === 'all' ? 'Semua Lokasi' : siteName(id)}
-              </button>
-            ))}
-          </div>)}
-          <div id="location-table" role={multi ? 'tabpanel' : 'region'} aria-labelledby={multi ? `location-tab-${state.location}` : 'matrix-title'}>
+          {multi && (
+            <div className="matrix-locations" id="location-tabs" role="tablist" aria-label="Lokasi Target vs Actual">
+              {(['all', ...visible] as string[]).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="location-tab"
+                  id={`location-tab-${id}`}
+                  role="tab"
+                  data-location={id}
+                  aria-controls="location-table"
+                  aria-selected={state.location === id}
+                  tabIndex={state.location === id ? 0 : -1}
+                  onClick={() => set({ location: id, line: '', shift: 0 })}
+                >
+                  {id === 'all' ? 'Semua Lokasi' : siteName(id)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            id="location-table"
+            role={multi ? 'tabpanel' : 'region'}
+            aria-labelledby={multi ? `location-tab-${state.location}` : 'matrix-title'}
+          >
             <div
               className="matrix-scroll"
               id="matrix-scroll"
@@ -695,16 +703,18 @@ export function Monitoring({ site }: { readonly site: string }) {
           </form>
         </div>
         <div className="dialog-inner">
-          {multi && (<label className="calendar-site">
-            Lokasi{' '}
-            <select id="calendar-location" value={calSite} onChange={(e) => setCalSite(e.target.value)}>
-              {visible.map((s) => (
-                <option key={s} value={s}>
-                  {siteName(s)}
-                </option>
-              ))}
-            </select>
-          </label>)}
+          {multi && (
+            <label className="calendar-site">
+              Lokasi{' '}
+              <select id="calendar-location" value={calSite} onChange={(e) => setCalSite(e.target.value)}>
+                {visible.map((s) => (
+                  <option key={s} value={s}>
+                    {siteName(s)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="calendar" id="calendar-body">
             <table>
               <thead>

@@ -107,10 +107,12 @@ export function syncRoutes(pool: DbPool, cfg: SyncConfig): Router {
       const { rows } = await pool.query(`SELECT * FROM push_status ORDER BY source`);
       const now = Date.now();
       res.json({
-        data: rows.filter((s) => canSeeLocation(principalOf(req).locations, String(s['source']))).map((s) => {
-          const last = s['last_accepted'] ? new Date(String(s['last_accepted'])).getTime() : null;
-          return { ...s, stale: last === null || now - last > cfg.staleAfterSec * 1000 };
-        }),
+        data: rows
+          .filter((s) => canSeeLocation(principalOf(req).locations, String(s['source'])))
+          .map((s) => {
+            const last = s['last_accepted'] ? new Date(String(s['last_accepted'])).getTime() : null;
+            return { ...s, stale: last === null || now - last > cfg.staleAfterSec * 1000 };
+          }),
         status: 'ok',
       });
     } catch (e) {

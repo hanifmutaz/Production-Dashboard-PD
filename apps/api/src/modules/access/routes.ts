@@ -47,7 +47,9 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
         : rows.filter(
             (role) =>
               role['is_builtin'] === true &&
-              perms.rows.filter((p) => p['role_id'] === role['id']).every((p) => actor.permissions.has(String(p['permission']) as Permission)),
+              perms.rows
+                .filter((p) => p['role_id'] === role['id'])
+                .every((p) => actor.permissions.has(String(p['permission']) as Permission)),
           );
       res.json({
         data: visible.map((role) => ({
@@ -209,7 +211,14 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
         if (!hasAllLocations(actor.locations)) {
           const target = (await tx.query('SELECT role_id FROM users WHERE id = $1 FOR UPDATE', [id])).rows[0];
           const scope = await tx.query('SELECT location FROM user_site_scope WHERE user_id = $1', [id]);
-          if (!target || !canManageScope(actor, scope.rows.map((s) => String(s['location'])))) throw forbidden();
+          if (
+            !target ||
+            !canManageScope(
+              actor,
+              scope.rows.map((s) => String(s['location'])),
+            )
+          )
+            throw forbidden();
           await assertAssignableRole(tx, actor, target['role_id']);
         }
         const roleId = b.role ? (await tx.query(`SELECT id FROM roles WHERE code = $1`, [b.role])).rows[0]?.['id'] : null;
@@ -270,10 +279,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
   r.post('/registrations/:id/approve', manageUsers, requireCentralScope, async (req, res, next) => {
     try {
       const id = parseInput(z.coerce.number().int().positive(), req.params['id']);
-      const b = parseInput(
-        z.object({ role: z.string().min(1), locations: locationScope, version: z.number().int().positive() }),
-        req.body,
-      );
+      const b = parseInput(z.object({ role: z.string().min(1), locations: locationScope, version: z.number().int().positive() }), req.body);
       const email = await withTransaction(pool, async (tx) => {
         const role = (await tx.query(`SELECT id FROM roles WHERE code = $1`, [b.role])).rows[0];
         if (!role) throw badRequest('Role tidak dikenal');
@@ -370,15 +376,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
         if (!canSeeLocation(actor.locations, location)) throw forbidden();
         await tx.query(
           `INSERT INTO device_pairing_codes (code_hash, location, line_code, device_name, created_by, expires_at, screen) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [
-            hashToken(code),
-            location,
-            b.line_code ?? null,
-            b.name ?? null,
-            principalOf(req).id,
-            expiresAt,
-            b.screen,
-          ],
+          [hashToken(code), location, b.line_code ?? null, b.name ?? null, principalOf(req).id, expiresAt, b.screen],
         );
         await recordAudit(tx, req, {
           action: 'device.pairing_code.create',
@@ -397,7 +395,8 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
       await withTransaction(pool, async (tx) => {
         const actor = principalOf(req);
         const device = (await tx.query('SELECT location FROM devices WHERE id = $1 FOR UPDATE', [id])).rows[0];
-        if (!device || (!hasAllLocations(actor.locations) && !canSeeLocation(actor.locations, String(device['location'])))) throw forbidden();
+        if (!device || (!hasAllLocations(actor.locations) && !canSeeLocation(actor.locations, String(device['location']))))
+          throw forbidden();
         const upd = await tx.query(`UPDATE devices SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id`, [id]);
         if (!upd.rows[0]) throw notFound('Perangkat tidak ada atau sudah dicabut');
         await recordAudit(tx, req, { action: 'device.revoke', target: String(id) });

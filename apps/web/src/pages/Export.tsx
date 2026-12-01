@@ -252,21 +252,23 @@ export function Export() {
             </section>
             <section className="card export-filters">
               <h2>Filter laporan</h2>
-              {multi && (<div className="chips" aria-label="Pilihan lokasi">
-                {visible.map((k) => (
-                  <button
-                    key={k}
-                    className="chip b"
-                    type="button"
-                    data-xloc={k}
-                    aria-pressed={Boolean(locs[k])}
-                    onClick={() => setLocs({ ...locs, [k]: !locs[k] })}
-                  >
-                    {siteName(k)}
-                    {status[k] === 'on_hold' ? ' · On Hold' : status[k] === 'unavailable' ? ' · Menunggu sinkronisasi' : ''}
-                  </button>
-                ))}
-              </div>)}
+              {multi && (
+                <div className="chips" aria-label="Pilihan lokasi">
+                  {visible.map((k) => (
+                    <button
+                      key={k}
+                      className="chip b"
+                      type="button"
+                      data-xloc={k}
+                      aria-pressed={Boolean(locs[k])}
+                      onClick={() => setLocs({ ...locs, [k]: !locs[k] })}
+                    >
+                      {siteName(k)}
+                      {status[k] === 'on_hold' ? ' · On Hold' : status[k] === 'unavailable' ? ' · Menunggu sinkronisasi' : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="rowf">
                 {isExec ? (
                   <label className="export-month">

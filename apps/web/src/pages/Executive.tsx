@@ -286,9 +286,8 @@ export function Executive() {
     .filter((r) => (r.runningGap ?? 0) < 0)
     .reduce<Row | null>((w, r) => (!w || (r.runningGap ?? 0) < (w.runningGap ?? 0) ? r : w), null);
   const dailyRow = rows.find((r) => r.key === (multi ? 'internal' : rows[0]?.key));
-  const dailyDate = dailyRow && dailyRow.dailyActual !== null
-    ? data.locations.find((l) => l.tempat === dailyRow.key)?.daily?.date
-    : undefined;
+  const dailyDate =
+    dailyRow && dailyRow.dailyActual !== null ? data.locations.find((l) => l.tempat === dailyRow.key)?.daily?.date : undefined;
   const columns = ['Lokasi', 'Actual Harian', 'Actual Kumulatif', 'Target Bulanan', 'Target Kumulatif', 'Pencapaian Actual'];
   const band = achievementBand(monthlyPct);
 

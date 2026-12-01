@@ -56,10 +56,12 @@ export function ConfigProvider({ children, enabled = true }: { readonly children
     if (!saved && (theme === 'light' || theme === 'dark')) document.documentElement.dataset['theme'] = theme;
   }, [theme]);
   const value: Config = {
-    sites: Object.fromEntries(visibleSites(me).flatMap((site) => {
-      const status = sites.data?.[site];
-      return status ? [[site, status]] : [];
-    })),
+    sites: Object.fromEntries(
+      visibleSites(me).flatMap((site) => {
+        const status = sites.data?.[site];
+        return status ? [[site, status]] : [];
+      }),
+    ),
     kpi: { ...DEFAULT_KPI, ...(kpiValue ?? {}) },
     raw,
     name: general?.name || 'Dashboard Produksi',

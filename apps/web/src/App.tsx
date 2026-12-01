@@ -94,9 +94,7 @@ export function App() {
   else if (!allowed(routeKey(route))) {
     // Urutan menu mengikuti daftar menu mockup (bukan urutan abjad dari server).
     const order = MENU_OPTIONS.flatMap(([k]) =>
-      k === 'master' || k === 'stoptime' || (k === 'monitoring-output' && own)
-        ? visible.map((site) => `${k}-${site}`)
-        : [k],
+      k === 'master' || k === 'stoptime' || (k === 'monitoring-output' && own) ? visible.map((site) => `${k}-${site}`) : [k],
     );
     const first = order.find((key) => key !== 'line' && allowed(key));
     if (!first)
