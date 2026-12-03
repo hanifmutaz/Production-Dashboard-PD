@@ -11,6 +11,7 @@ import { useApi, type ApiState } from '../../lib/useApi';
 import { Editor, ListTable, type Lookups } from './Fields';
 import { MENU_OPTIONS, SPEC, type Field } from './spec';
 import { useSaveSetting } from './Settings';
+import { TargetImport } from './TargetImport';
 
 /** Salinan objek tanpa satu key (pengganti `delete obj[key]` yang dilarang lint). */
 function omitKey<T>(obj: Readonly<Record<string, T>>, key: string): Record<string, T> {
@@ -416,6 +417,31 @@ function MonthTargets({
           )}
         </header>
         <Feedback msg={error || message[0]} error={Boolean(error) || message[1]} />
+        {canEdit && (
+          <TargetImport
+            year={year ?? 0}
+            month={month ?? 0}
+            site={site}
+            templateLines={[...lines].map(([code, product]) => {
+              const t = saved.get('line:' + code);
+              return {
+                line_code: code,
+                series: product,
+                target: t ? Number(t.qty) : undefined,
+                work_days: t ? Number(t.days) : undefined,
+                note: t?.note || undefined,
+              };
+            })}
+            blocked={
+              !ready || busy
+                ? 'Data belum siap dimuat.'
+                : pending.length
+                  ? 'Simpan atau batalkan perubahan di tabel dulu sebelum impor.'
+                  : ''
+            }
+            onApplied={plan.reload}
+          />
+        )}
         <div className="settings-tabs">
           <input
             type="search"

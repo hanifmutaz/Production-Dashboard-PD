@@ -28,6 +28,7 @@ export const SETTINGS_SECTIONS: readonly (readonly [string, string, string, stri
   ['calendar', 'Shift & Kalender', 'calendar', 'Jam kerja shift dan kalender kerja.'],
   ['loss', 'Downtime & Defect', 'clock', 'Mapping kode penyebab ke 4M dan master defect.'],
   ['source', 'Integrasi i-Reporter', 'db', 'Catatan mapping data ConMas dan pengaturan sinkronisasi.'],
+  ['sync', 'Sinkronisasi', 'db', 'Status pengirim SGP/Systech, jeda, kirim ulang otomatis dan manual.'],
   ['access', 'Pengguna & Akses', 'user', 'Akun, cakupan lokasi, role, dan perangkat kiosk.'],
   ['display', 'Tampilan & Ekspor', 'monitor', 'Default dashboard, kiosk dan format unduhan.'],
   ['alerts', 'Peringatan', 'bell', 'Aturan peringatan untuk output, reject dan stoptime.'],

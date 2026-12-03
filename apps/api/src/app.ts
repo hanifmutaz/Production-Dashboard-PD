@@ -6,7 +6,7 @@ import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import pino, { type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
-import type { ShiftConfig } from '@v3/shared';
+import type { ShiftConfig, Tempat } from '@v3/shared';
 import type { ConmasReader } from './db/conmas.js';
 import type { DbPool } from './db/pool.js';
 import { authenticate, requireAuth, canSeeLocation, requirePermission } from './http/auth.js';
@@ -30,6 +30,7 @@ import { settingsRoutes } from './modules/settings/routes.js';
 import { SettingsService } from './modules/settings/settingsService.js';
 import { SnapshotRepository } from './modules/sync/day.js';
 import { syncRoutes } from './modules/sync/routes.js';
+import { syncControlRoutes } from './modules/sync/controlRoutes.js';
 
 export interface AppDeps {
   readonly dashboard: DbPool;
@@ -146,7 +147,12 @@ export function createApp(deps: AppDeps): Express {
   app.use(
     '/api/sync',
     authenticate(authService),
-    syncRoutes(deps.dashboard, { enabled: deps.subcontEnabled, keys: deps.syncKeys, staleAfterSec: deps.syncStaleAfterSec }),
+    syncRoutes(deps.dashboard, {
+      enabled: deps.subcontEnabled,
+      keys: deps.syncKeys,
+      staleAfterSec: deps.syncStaleAfterSec,
+      control: () => settingsService.syncControl(),
+    }),
   );
 
   app.use(express.json({ limit: '200kb' }));
@@ -180,8 +186,21 @@ export function createApp(deps: AppDeps): Express {
   app.use('/api/v3/reporting', localOnly, reportingRoutes(reporting, executive));
   app.use('/api/v3/executive', localOnly, executiveRoutes(executive, deps.dashboard));
   app.use('/api/v3/lines', linesRoutes(linesRepo, conmasRepo, deps.dashboard, settingsService));
-  app.use('/api/v3/planning', planningRoutes(deps.dashboard));
+  app.use(
+    '/api/v3/planning',
+    planningRoutes(deps.dashboard, (site, year, month) => executive.getCalendar(site as Tempat, year, month)),
+  );
   app.use('/api/v3/settings', settingsRoutes(deps.dashboard, settingsService));
+  app.use(
+    '/api/v3/sync-control',
+    syncControlRoutes(deps.dashboard, {
+      enabled: deps.subcontEnabled,
+      keys: deps.syncKeys,
+      staleAfterSec: deps.syncStaleAfterSec,
+      control: () => settingsService.syncControl(),
+      clock: deps.clock ?? Date.now,
+    }),
+  );
   app.use('/api/v3/access', accessRoutes(deps.dashboard, { pairingTtlMin: deps.pairingTtlMin }));
   app.use(
     '/api/v3/export',

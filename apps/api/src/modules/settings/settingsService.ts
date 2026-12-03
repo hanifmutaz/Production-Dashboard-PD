@@ -3,6 +3,7 @@ import { defaultLineStatusSettings, RUNNING_FIELDS, type LineStatusSettings, typ
 import { z } from 'zod';
 import type { Queryable } from '../../db/pool.js';
 import { tempat } from '../../http/schemas.js';
+import { DEFAULT_SYNC_CONTROL, syncControlSchema, type SyncControl } from '../sync/control.js';
 
 export const lineStatusSchema = z
   .object({
@@ -97,6 +98,7 @@ export const STRICT_SETTINGS: Readonly<Record<string, z.ZodType>> = {
   'config.causes': rowsSchema,
   'config.defects': rowsSchema,
   'config.alerts': rowsSchema,
+  'sync.control': syncControlSchema,
 };
 
 export interface LineDiscoverySettings {
@@ -141,6 +143,12 @@ export class SettingsService {
   }
   shiftConfig(): Readonly<Record<string, number>> {
     return this.defaults.shift ?? {};
+  }
+
+  /** Kontrol pengirim SGP/Systech (Settings → Sinkronisasi). Hilang/tidak valid → default. */
+  async syncControl(): Promise<SyncControl> {
+    const parsed = syncControlSchema.safeParse(await this.raw('sync.control'));
+    return parsed.success ? parsed.data : DEFAULT_SYNC_CONTROL;
   }
 
   async lineDiscovery(): Promise<LineDiscoverySettings> {

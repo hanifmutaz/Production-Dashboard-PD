@@ -21,6 +21,7 @@ import {
   RolesPanel,
   UsersPanel,
 } from './Panels';
+import { SyncPanel } from './SyncPanel';
 import { DEFAULTS, LIST_DEFAULT_ROWS, SETTINGS_GROUPS, SETTINGS_SECTIONS, SPEC } from './spec';
 
 type Rows = Record<string, unknown>[];
@@ -551,6 +552,9 @@ export function Settings() {
       break;
     case 'planning':
       body = <PlanningPanel master={lines} />;
+      break;
+    case 'sync':
+      body = <SyncPanel />;
       break;
     case 'shifts':
       body = <ShiftsPanel />;

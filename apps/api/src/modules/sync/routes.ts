@@ -9,11 +9,14 @@ import { z } from 'zod';
 import { AppError, parseInput, unauthorized } from '../../http/errors.js';
 import { canSeeLocation, principalOf, requirePermission } from '../../http/auth.js';
 import type { DbPool } from '../../db/pool.js';
+import { SYNC_SOURCES, takeDeliverable, touchPoll, type SyncControl, type SyncSource } from './control.js';
 
 export interface SyncConfig {
   readonly enabled: boolean;
   readonly keys: Readonly<Record<'sgp' | 'systech', string>>;
   readonly staleAfterSec: number;
+  /** Kontrol dari Settings (jeda, interval, kirim-ulang malam). */
+  readonly control: () => Promise<SyncControl>;
 }
 
 const body = z.object({
@@ -100,6 +103,27 @@ export function syncRoutes(pool: DbPool, cfg: SyncConfig): Router {
       }
     },
   );
+
+  /**
+   * Pengirim membaca pengaturan & perintah kirim-ulang (request keluar dari subcont, kunci sync yang sama dengan push).
+   * Pengirim lama tidak memanggil ini, jadi tetap kompatibel.
+   */
+  r.get('/control', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }), async (req, res, next) => {
+    try {
+      if (!cfg.enabled) throw disabled();
+      const source = parseInput(z.enum(SYNC_SOURCES), req.query['source']) as SyncSource;
+      if (!keyMatches(cfg.keys[source], req.get('x-sync-key') ?? '')) throw unauthorized('x-sync-key tidak valid');
+      const control = await cfg.control();
+      await touchPoll(pool, source);
+      const commands = control[source].paused ? [] : await takeDeliverable(pool, source);
+      res.json({
+        ok: true,
+        control: { paused: control[source].paused, intervalSec: control[source].intervalSec, nightly: control.nightly, commands },
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
 
   r.get('/status', requirePermission('dashboard.view'), async (req, res, next) => {
     try {

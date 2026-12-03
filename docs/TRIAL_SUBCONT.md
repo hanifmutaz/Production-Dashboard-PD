@@ -82,3 +82,14 @@ Sesuaikan tanggal akhir dengan hari trial. Mode berkelanjutan memperbarui hari i
 Di Settings → Shift & Kalender pilih lokasi. Isi jam shift pagi, Jumat, malam dan skema tiga shift sesuai jadwal lokasi. Offset slot i-Reporter mengatur label jam pada grafik per jam. Di Kalender Kerja pilih lokasi dan bulan sebelum mengubah hari libur. Bandingkan satu report shift malam lintas tanggal, output per shift, dan target sampai tanggal berjalan dengan i-Reporter. Atur target per lokasi dan per line melalui Target Produksi.
 
 Jika situs On Hold, cek SUBCONT_ENABLED dan apakah kunci situs sudah diisi di Hirose. Jika data belum tersedia, periksa tanggal snapshot dan waktu push terakhir. HTTP 401 menandakan kunci tidak cocok, 503 bisa berarti receiver sedang On Hold, dan 413 berarti snapshot melampaui batas request. Batas penerima adalah 10 MB per tanggal. Jika trial perlu dihentikan, hentikan task/proses pengirim baru dan proses penerima trial. Simpan snapshot serta log trial untuk pencocokan.
+
+## 6. Kontrol dari Settings Hirose (Sinkronisasi)
+
+Menu Settings → Sinkronisasi (admin semua lokasi, dashboard pusat Hirose) mengatur pengirim SGP/Systech tanpa membuka port masuk di subcont: tiap siklus pengirim memanggil `GET <PUSH_MASTER_URL>/control?source=<sgp|systech>` dengan kunci sync yang sama, lalu menjalankan pengaturan dan perintah di sana. Pengirim lama tanpa panggilan ini tetap berjalan dengan `.env.subcont`.
+
+- Jalankan `npm.cmd run db:migrate` di Hirose (tabel `sync_commands`, kolom `push_status.last_polled`), lalu perbarui kode pengirim di tiap server subcont dan restart prosesnya.
+- Jeda dan interval per lokasi. Interval dari server menggantikan `PUSH_INTERVAL_MS`; env hanya fallback saat /control tidak terbaca.
+- Kirim ulang otomatis tiap malam (default aktif, 31 hari, setelah jam 02 WIB). Penanda hari terakhir disimpan di `.subcont-<sumber>.nightly`.
+- Kirim ulang manual per rentang tanggal (maks. 62 hari per perintah). Selesai otomatis saat semua hari di rentang diterima ulang; lewat 24 jam dianggap kedaluwarsa.
+- Dari CLI: `npm.cmd run subcont:push -- --backfill-days 31` (sekali jalan, lalu berhenti).
+- `SUBCONT_ENABLED` tetap saklar utama di .env Hirose dan butuh restart.
