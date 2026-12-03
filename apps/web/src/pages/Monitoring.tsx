@@ -2,7 +2,7 @@
 // CSS template dimuat HANYA di shadow root, sama seperti mockup.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { LineDayMetrics } from '@v3/shared';
+import { DEFAULT_SHIFT_CONFIG, workProgress, type LineDayMetrics, type ShiftConfig } from '@v3/shared';
 import templateCss from '../styles/monitoring-template.css?inline';
 import { AchievementCaption, AchievementLegend, achievementBand, achievementLabel } from '../lib/achievement';
 import { useAuth } from '../lib/auth';
@@ -11,8 +11,9 @@ import { MON } from '../lib/format';
 import { Icon } from '../lib/icons';
 import { useConfig } from '../lib/kpi';
 import { siteName, visibleSites } from '../lib/sites';
-import { summarizeRows } from '../lib/siteSummary';
+import { isPlanned, summarizeRows } from '../lib/siteSummary';
 import { useApi } from '../lib/useApi';
+import { useServerNow } from '../lib/useServerNow';
 
 const Host = 'production-monitoring' as unknown as 'div';
 
@@ -131,6 +132,8 @@ export function Monitoring({ site }: { readonly site: string }) {
 
   const lines = useApi<LineRow[]>('/api/v3/lines');
   const planning = useApi<Planning>(`/api/v3/planning?year=${month.slice(0, 4)}&month=${Number(month.slice(5))}`);
+  const shiftCfg = useApi<Record<string, Partial<ShiftConfig>>>('/api/v3/settings/shift');
+  const nowWib = useServerNow(me?.now);
   const metricsPath = `/api/v3/reporting/line-metrics?start=${month}-01&end=${today}&perDay=1&location=`;
   const calendarPath = `/api/v3/executive/calendar?year=${month.slice(0, 4)}&month=${Number(month.slice(5))}&tempat=`;
   const minternal = useApi<{ rows: LineDayMetrics[] }>(sites.internal === 'ok' ? metricsPath + 'internal' : null);
@@ -161,6 +164,19 @@ export function Monitoring({ site }: { readonly site: string }) {
   const isWork = (day: number, loc = calSite) => !(calendars[loc] ?? []).includes(`${month}-${pad(day)}`);
   const elapsedWork = (day: number, loc: string) =>
     dayList(`${month}-01`, `${month}-${pad(day)}`).filter((d) => !(calendars[loc] ?? []).includes(d)).length;
+  // Hari kerja berjalan (pecahan): hari kerja penuh yang sudah lewat + progres jam kerja hari yang sedang berjalan,
+  // menurut jam shift lokasi dan skema shift line. Sebelum jam shift termuat → hitung hari kerja utuh seperti semula.
+  const workedDays = (r: { readonly site: string; readonly scheme: number }): number => {
+    const cfg = shiftCfg.data?.[r.site];
+    if (!cfg) return elapsedWork(cutoffDay, r.site);
+    const full: ShiftConfig = { ...DEFAULT_SHIFT_CONFIG, ...cfg };
+    const scheme = r.scheme === 3 ? 3 : 2;
+    let n = 0;
+    for (let day = 1; day <= cutoffDay; day += 1) {
+      if (isWork(day, r.site)) n += workProgress(`${month}-${pad(day)}`, nowWib, scheme, full);
+    }
+    return n;
+  };
   const targetBy = new Map((planning.data?.lines ?? []).map((t) => [t.line_code, t]));
   const data: MRow[] = (lines.data ?? [])
     .filter((l) => sites[l.location] === 'ok')
@@ -174,7 +190,7 @@ export function Monitoring({ site }: { readonly site: string }) {
       const dailyTarget = monthly !== null && days ? monthly / days : null;
       const actualList = [...daily.values()].filter((r) => r.reports > 0);
       const actual = actualList.length ? actualList.reduce((a, r) => a + r.actual, 0) : null;
-      const toDate = dailyTarget !== null ? dailyTarget * elapsedWork(cutoffDay, l.location) : null;
+      const toDate = dailyTarget !== null ? dailyTarget * workedDays({ site: l.location, scheme: l.shift_scheme }) : null;
       return {
         line: l.line_code,
         site: l.location,
@@ -189,7 +205,7 @@ export function Monitoring({ site }: { readonly site: string }) {
         daily,
       };
     });
-  const planned = (r: MRow): boolean => r.monthly !== null && (r.toDate ?? 0) > 0;
+  const planned = (r: MRow): boolean => isPlanned(r);
   const gapFor = (r: MRow): number | null => (planned(r) ? r.gap : null);
   const band = (a: number | null, t: number | null): string => achievementBand(ratio(a, t), kpi);
   const dailyOutput = (r: MRow, day: number): number | null => {
@@ -230,7 +246,7 @@ export function Monitoring({ site }: { readonly site: string }) {
   const summarize = (list: readonly MRow[]) =>
     summarizeRows(
       list.map((r) => ({ ...r, gap: gapFor(r) })),
-      { cutoffDay, elapsedWork, dailyOutput },
+      { cutoffDay, workedDays, dailyOutput },
     );
   const total = summarize(data);
   const monthlySum = data.map((r) => r.monthly).filter((x): x is number => x !== null);
@@ -245,10 +261,17 @@ export function Monitoring({ site }: { readonly site: string }) {
       '',
       `Target untuk seluruh bulan ${MON[Number(month.slice(5)) - 1] ?? ''}`,
     ],
-    ['box', 'Actual Line Bertarget', fmt(total.actual), 'pcs', '', 'Output dari line yang memiliki target berjalan'],
-    ['calendar', `Target s/d ${cutoffDay} ${mon}`, fmt(total.plan), 'pcs', '', 'Target sampai tanggal batas data'],
+    ['box', 'Actual', fmt(total.actual), 'pcs', '', 'Total output seluruh line s/d tanggal batas data'],
+    [
+      'calendar',
+      `Target s/d ${cutoffDay} ${mon}`,
+      fmt(total.plan),
+      'pcs',
+      '',
+      'Target berjalan: hari ini naik bertahap sesuai jam shift lokasi',
+    ],
     ['gap', 'Gap', signed(total.gap), 'pcs', grade(total.gap), 'Actual dikurangi target berjalan'],
-    ['trophy', 'Achievement', pct(total.actual, total.plan), '', totalBand, 'Actual line bertarget dibagi target berjalan'],
+    ['trophy', 'Achievement', pct(total.actual, total.plan), '', totalBand, 'Actual dibagi target berjalan'],
   ];
 
   const ds = Array.from({ length: Math.min(7, nDays + 1 - state.start) }, (_, i) => state.start + i);

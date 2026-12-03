@@ -8,8 +8,6 @@ export interface SummaryRow {
   readonly monthly: number | null;
   /** Target/hari (target bulanan ÷ hari kerja); null = tanpa target. */
   readonly dailyTarget: number | null;
-  /** Target berjalan s/d hari ini (dailyTarget × hari kerja berjalan); dipakai untuk menentukan line "bertarget". */
-  readonly toDate: number | null;
   /** Selisih actual − target berjalan per line; null = belum ada data. */
   readonly gap: number | null;
 }
@@ -17,8 +15,11 @@ export interface SummaryRow {
 export interface SummaryContext<R extends SummaryRow = SummaryRow> {
   /** Tanggal batas data (hari ini), 1-based. */
   readonly cutoffDay: number;
-  /** Jumlah hari kerja lokasi dari tgl 1 s/d `day`, memakai kalender kerja lokasi tsb. */
-  readonly elapsedWork: (day: number, site: string) => number;
+  /**
+   * Hari kerja berjalan untuk line tsb (boleh pecahan): hari kerja penuh yang sudah lewat + progres jam kerja
+   * hari yang sedang berjalan, menurut jam shift lokasi line itu.
+   */
+  readonly workedDays: (row: R) => number;
   /** Output satu line pada satu tanggal; null = belum ada report. Sama dengan sel tabel Target vs Actual. */
   readonly dailyOutput: (row: R, day: number) => number | null;
 }
@@ -33,21 +34,21 @@ export interface Summary {
 
 const sum = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0);
 
-/** Line bertarget: punya target bulanan dan target berjalan > 0. */
-export const isPlanned = (r: SummaryRow): boolean => r.monthly !== null && (r.toDate ?? 0) > 0;
+/** Line bertarget: punya target bulanan dan Target/hari > 0. */
+export const isPlanned = (r: SummaryRow): boolean => r.monthly !== null && (r.dailyTarget ?? 0) > 0;
 
 export function summarizeRows<R extends SummaryRow>(list: readonly R[], ctx: SummaryContext<R>): Summary {
   const withPlan = list.filter(isPlanned);
 
-  // Output Plan = Σ Target/hari × hari kerja berjalan. Dikali per lokasi karena kalender libur tiap lokasi beda.
-  const dailyBySite = new Map<string, number>();
-  for (const r of withPlan) dailyBySite.set(r.site, (dailyBySite.get(r.site) ?? 0) + (r.dailyTarget ?? 0));
-  const plan = withPlan.length ? sum([...dailyBySite].map(([site, perDay]) => perDay * ctx.elapsedWork(ctx.cutoffDay, site))) : null;
+  // Output Plan = Σ Target/hari × hari kerja berjalan. Hari yang sedang berjalan hanya terhitung sebesar
+  // progres jam kerjanya (mis. Target/hari 1.000 di tengah jam kerja = 500), per lokasi dan skema shift line.
+  const plan = withPlan.length ? sum(withPlan.map((r) => (r.dailyTarget ?? 0) * ctx.workedDays(r))) : null;
 
-  // Output Actual = Σ Total Output harian (tgl 1 s/d hari ini), hanya line bertarget agar sebanding dengan Plan.
+  // Output Actual = Σ Total Output harian (tgl 1 s/d hari ini) dari SEMUA line di daftar, sama dengan baris
+  // footer "Total Output" tabel Target vs Actual (termasuk line yang belum punya target).
   const dayTotals: number[] = [];
   for (let day = 1; day <= ctx.cutoffDay; day += 1) {
-    const v = withPlan.map((r) => ctx.dailyOutput(r, day)).filter((x): x is number => x !== null);
+    const v = list.map((r) => ctx.dailyOutput(r, day)).filter((x): x is number => x !== null);
     if (v.length) dayTotals.push(sum(v));
   }
   const actual = dayTotals.length ? sum(dayTotals) : null;

@@ -143,6 +143,12 @@ describe('settings ketat', () => {
     ).toBe(400);
     const eff = await admin.get('/api/v3/settings/effective');
     expect(eff.body.data.shift).toMatchObject({ shift2StartHour: 7, lineNotRunningThresholdMin: 120 });
+    // Jam shift efektif per lokasi untuk Plan berjalan Monitoring: env (internal) / default subcont, lalu disimpan Settings menimpa.
+    const shift = await admin.get('/api/v3/settings/shift');
+    expect(shift.status).toBe(200);
+    expect(shift.body.data.internal).toMatchObject({ shift2StartHour: 7, shift2EndHourWeekday: 16, shift3StartHour: 6 });
+    expect(shift.body.data.sgp).toMatchObject({ shift2StartHour: 8, shift2EndHourWeekday: 20, shift2NightStartHour: 20 });
+    expect(Object.keys(shift.body.data).sort()).toEqual(['internal', 'sgp', 'systech']);
   });
 });
 

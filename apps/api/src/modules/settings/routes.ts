@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { hasAllLocations } from '@v3/shared';
+import { hasAllLocations, TEMPAT_LIST } from '@v3/shared';
 import { z } from 'zod';
 import { canSeeLocation, principalOf, requirePermission } from '../../http/auth.js';
 import { forbidden, parseInput } from '../../http/errors.js';
@@ -67,6 +67,20 @@ export function settingsRoutes(pool: DbPool, svc: SettingsService): Router {
     try {
       const { rows } = await pool.query('SELECT key, value, version, updated_at FROM settings ORDER BY key');
       res.json({ data: visibleSettings(rows, principalOf(req).locations), status: 'ok' });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Jam shift efektif per lokasi (env + Settings → Shift), hanya lokasi yang boleh dilihat. Dipakai Plan berjalan di Monitoring. */
+  r.get('/shift', requirePermission('dashboard.view'), async (req, res, next) => {
+    try {
+      const locations = principalOf(req).locations;
+      const data: Record<string, Record<string, number>> = {};
+      for (const site of TEMPAT_LIST) {
+        if (hasAllLocations(locations) || locations.includes(site)) data[site] = { ...svc.shiftConfig(), ...(await svc.siteShift(site)) };
+      }
+      res.json({ data, status: 'ok' });
     } catch (e) {
       next(e);
     }

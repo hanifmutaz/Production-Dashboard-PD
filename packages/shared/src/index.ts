@@ -11,3 +11,4 @@ export * from './exportSpec.js';
 export * from './series.js';
 export * from './productionReport.js';
 export * from './targetImport.js';
+export * from './workProgress.js';
