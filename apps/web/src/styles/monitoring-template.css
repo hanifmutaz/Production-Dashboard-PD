@@ -738,8 +738,18 @@ td{font-weight:600}
 .line-note.idle{color:var(--dim)}
 .hide-idle{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
 .hide-idle input{margin:0}
-.reason-box{grid-column:1/-1}
-.reason-box[data-pending]{border-color:var(--red)}
+:host{position:relative}
+.cell-tip{position:absolute;z-index:60;transform:translate(-50%,-100%) translateY(-8px);width:max-content;max-width:350px;min-width:210px;padding:12px 15px;border-radius:11px;background:var(--ink);color:var(--white);font-size:14px;line-height:1.45;box-shadow:0 12px 32px #0b163a59;pointer-events:none;display:grid;gap:3px;text-align:left;font-weight:500}
+.cell-tip[data-below]{transform:translate(-50%,0) translateY(8px)}
+.cell-tip b{font-size:15px;font-weight:700}
+.cell-tip span{overflow-wrap:anywhere}
+.cell-tip small{font-size:12px;opacity:.78;margin-top:3px}
+.reason-strip{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.reason-strip[data-pending]{border-color:var(--red)}
+.reason-dialog{width:min(560px,calc(100% - 26px))}
+.reason-dialog .dialog-head h2{font-size:17px}
+.reason-dialog .dialog-inner label{margin-bottom:0}
+.reason-box>p:first-child{font-size:13px;color:var(--dim);margin-bottom:2px}
 .reason-form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;align-items:center;margin-top:9px;max-width:620px}
 .reason-form label{font-size:12px;font-weight:650}
 .reason-form input[type=text]{width:100%;min-width:0;height:36px;padding:0 9px;border:1px solid var(--line);background:var(--white);border-radius:7px;font-size:14px}

@@ -71,6 +71,15 @@ interface StopEvent {
   readonly minute: number | null;
 }
 
+interface CellTip {
+  readonly x: number;
+  readonly y: number;
+  readonly below: boolean;
+  readonly title: string;
+  readonly body: string;
+  readonly foot: string;
+}
+
 interface MRow {
   readonly line: string;
   readonly site: string;
@@ -173,6 +182,9 @@ export function Monitoring({ site }: { readonly site: string }) {
   const notes = useApi<LineNote[]>(today ? `/api/v3/line-notes?start=${month}-01&end=${monthEnd}` : null);
   const noteMap = new Map((notes.data ?? []).map((n) => [`${n.line_code}|${n.day}`, n]));
   const calRef = useRef<HTMLDialogElement>(null);
+  const reasonDlg = useRef<HTMLDialogElement>(null);
+  const [reasonTarget, setReasonTarget] = useState<{ line: string; day: number } | null>(null);
+  const [tip, setTip] = useState<CellTip | null>(null);
   const [calSite, setCalSite] = useState<string>(visible[0] ?? 'internal');
 
   const isWork = (day: number, loc = calSite) => !(calendars[loc] ?? []).includes(`${month}-${pad(day)}`);
@@ -330,22 +342,71 @@ export function Monitoring({ site }: { readonly site: string }) {
     if (target && (innerWidth < 800 || target.getBoundingClientRect().top > innerHeight - 120)) target.scrollIntoView({ block: 'start' });
   };
 
+  const canEditRow = (r: MRow): boolean => can('dashboard.investigate') && (me?.locations.includes(r.site) ?? false);
+  // Popup terbuka bila sel punya alasan (lihat/ubah) atau akun boleh mengisi dan hari itu memang perlu alasan.
+  const opensReason = (r: MRow, d: number): boolean => noteOf(r, d) !== undefined || (canEditRow(r) && needsNoOutputReason(dayInfo(r, d)));
+  const openReason = (r: MRow, d: number): void => {
+    setTip(null);
+    setReasonTarget({ line: r.line, day: d });
+    if (!reasonDlg.current?.open) reasonDlg.current?.showModal();
+  };
+  const closeReason = (): void => reasonDlg.current?.close();
+  const showTip = (e: React.SyntheticEvent<HTMLElement>, r: MRow, d: number): void => {
+    const n = noteOf(r, d);
+    const pending = pendingOf(r, d);
+    const host = hostRef.current?.getBoundingClientRect();
+    if ((!n && !pending) || !host) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const half = 175; // setengah lebar maksimum tooltip
+    setTip({
+      x: Math.max(half, Math.min(host.width - half, box.left - host.left + box.width / 2)),
+      y: box.top < 150 ? box.bottom - host.top : box.top - host.top,
+      below: box.top < 150,
+      title: n ? noOutputReasonLabel(n.reason) : 'Alasan belum diisi',
+      body: n?.note ?? '',
+      foot: n
+        ? `${n.updated_by ? `Diisi oleh ${n.updated_by} · ` : ''}${canEditRow(r) ? 'klik untuk ubah' : 'klik untuk lihat'}`
+        : canEditRow(r)
+          ? 'Klik untuk mengisi alasan'
+          : 'Belum ada alasan untuk hari ini',
+    });
+  };
+
   const selInfo = selected ? dayInfo(selected, state.day) : null;
   const selNote = selected ? noteOf(selected, state.day) : undefined;
+  // Ringkasan alasan di panel Investigasi; form lengkapnya ada di popup.
   const reasonBox =
     selected && selInfo && (needsNoOutputReason(selInfo) || selNote) ? (
-      <NoOutputReasonBox
-        key={`${selected.line}|${selInfo.day}|${selNote?.version ?? 0}`}
-        line={selected.line}
-        day={selInfo.day}
-        dayLabel={`${state.day} ${MON[Number(month.slice(5)) - 1] ?? ''}`}
-        existing={selNote ?? null}
-        canEdit={can('dashboard.investigate') && (me?.locations.includes(selected.site) ?? false)}
-        pending={noOutputReasonPending(selInfo, selNote !== undefined)}
-        needed={needsNoOutputReason(selInfo)}
-        onChanged={notes.reload}
-      />
+      <section
+        className="subpanel reason-strip"
+        id="reason-strip"
+        aria-label="Kenapa tidak jalan?"
+        data-pending={noOutputReasonPending(selInfo, selNote !== undefined) ? '' : undefined}
+      >
+        <div>
+          <h3>Kenapa tidak jalan?</h3>
+          <p>
+            {selNote ? (
+              <>
+                <b>{noOutputReasonLabel(selNote.reason)}</b>
+                {selNote.note ? ` — ${selNote.note}` : ''}
+              </>
+            ) : (
+              'Target ada tetapi tidak ada output. Alasan belum diisi.'
+            )}
+          </p>
+        </div>
+        {selNote || canEditRow(selected) ? (
+          <button type="button" className="btn" id="reason-open" onClick={() => openReason(selected, state.day)}>
+            {selNote ? (canEditRow(selected) ? 'Ubah alasan' : 'Lihat alasan') : 'Isi alasan'}
+          </button>
+        ) : null}
+      </section>
     ) : null;
+  const dlgRow = reasonTarget ? (data.find((r) => r.line === reasonTarget.line) ?? null) : null;
+  const dlgInfo = dlgRow && reasonTarget ? dayInfo(dlgRow, reasonTarget.day) : null;
+  const dlgNote = dlgRow && reasonTarget ? noteOf(dlgRow, reasonTarget.day) : undefined;
+  const dlgLabel = reasonTarget ? `${reasonTarget.day} ${MON[Number(month.slice(5)) - 1] ?? ''}` : '';
 
   const siteTotals = visible.map((s) => ({ site: s, ...summarize(data.filter((r) => r.site === s)) }));
   const attainment = (a: number | null, p: number | null): number => (p && a !== null ? Math.max(0, a / p) : 0);
@@ -673,9 +734,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                             const cellPending = pendingOf(r, d);
                             const reasonText = cellNote
                               ? `${noOutputReasonLabel(cellNote.reason)}${cellNote.note ? ` — ${cellNote.note}` : ''}`
-                              : cellPending
-                                ? 'Alasan belum diisi — klik untuk mengisi'
-                                : undefined;
+                              : undefined;
                             return (
                               <td key={d} className={i === 0 ? 'group-divider' : ''}>
                                 <button
@@ -685,8 +744,14 @@ export function Monitoring({ site }: { readonly site: string }) {
                                   data-day={d}
                                   aria-pressed={chosen}
                                   aria-label={`${r.line}, ${d} ${MON[Number(month.slice(5)) - 1] ?? ''}, ${q === null ? 'belum ada output tercatat' : `${fmt(q)} pcs`}${cellNote ? `, alasan: ${reasonText}` : cellPending ? ', alasan belum diisi' : ''}`}
-                                  {...(reasonText ? { title: reasonText } : {})}
-                                  onClick={() => pickLine(r.line, d)}
+                                  onMouseEnter={(e) => showTip(e, r, d)}
+                                  onMouseLeave={() => setTip(null)}
+                                  onFocus={(e) => showTip(e, r, d)}
+                                  onBlur={() => setTip(null)}
+                                  onClick={() => {
+                                    pickLine(r.line, d);
+                                    if (opensReason(r, d)) openReason(r, d);
+                                  }}
                                 >
                                   {fmt(q)}
                                   {cellNote ? (
@@ -787,6 +852,50 @@ export function Monitoring({ site }: { readonly site: string }) {
         />
         <p className="footer">Sumber: laporan i-Reporter (ConMas) · target line dari Settings → Target Produksi.</p>
       </div>
+      {tip ? (
+        <div className="cell-tip" role="tooltip" data-below={tip.below ? '' : undefined} style={{ left: tip.x, top: tip.y }}>
+          <b>{tip.title}</b>
+          {tip.body ? <span>{tip.body}</span> : null}
+          <small>{tip.foot}</small>
+        </div>
+      ) : null}
+      <dialog
+        className="dialog reason-dialog"
+        id="reason-dialog"
+        aria-labelledby="reason-title"
+        ref={reasonDlg}
+        onClose={() => setReasonTarget(null)}
+      >
+        {dlgRow && dlgInfo ? (
+          <>
+            <div className="dialog-head">
+              <h2 id="reason-title">
+                Kenapa tidak jalan? <span className="context-pill">{dlgRow.line}</span> · {dlgLabel}
+              </h2>
+              <button type="button" className="btn icon-btn" aria-label="Tutup" onClick={closeReason}>
+                <Icon name="close" size={16} />
+              </button>
+            </div>
+            <div className="dialog-inner">
+              <NoOutputReasonBox
+                key={`${dlgRow.line}|${dlgInfo.day}`}
+                line={dlgRow.line}
+                day={dlgInfo.day}
+                dayLabel={dlgLabel}
+                existing={dlgNote ?? null}
+                canEdit={canEditRow(dlgRow)}
+                pending={noOutputReasonPending(dlgInfo, dlgNote !== undefined)}
+                needed={needsNoOutputReason(dlgInfo)}
+                onSaved={() => {
+                  notes.reload();
+                  closeReason();
+                }}
+                onConflict={notes.reload}
+              />
+            </div>
+          </>
+        ) : null}
+      </dialog>
       <dialog className="dialog" id="calendar" aria-labelledby="calendar-title" ref={calRef}>
         <div className="dialog-head">
           <h2 id="calendar-title">

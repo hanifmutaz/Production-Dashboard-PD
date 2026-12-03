@@ -1,5 +1,5 @@
-// Kotak "Kenapa tidak jalan?" di panel Investigasi Monitoring: alasan manual untuk line yang punya target
-// tetapi tidak ada output pada tanggal terpilih. Dirender di dalam shadow root Monitoring (CSS: monitoring-template.css).
+// Isi popup "Kenapa tidak jalan?" (Monitoring): alasan manual untuk line yang punya target tetapi tidak ada output
+// pada tanggal terpilih. Dirender di dalam <dialog> di shadow root Monitoring (CSS: monitoring-template.css).
 import { useState } from 'react';
 import { NO_OUTPUT_NOTE_MAX, NO_OUTPUT_REASONS, noOutputReasonError, noOutputReasonLabel } from '@v3/shared';
 import { api, ApiError } from '../lib/api';
@@ -24,11 +24,14 @@ interface Props {
   readonly pending: boolean;
   /** Masih perlu alasan? false = output sudah ada, catatan lama hanya ditampilkan agar bisa dihapus. */
   readonly needed: boolean;
-  readonly onChanged: () => void;
+  /** Tersimpan atau terhapus: parent memuat ulang data dan menutup popup. */
+  readonly onSaved: () => void;
+  /** Bentrok versi (409): parent memuat ulang data, popup tetap terbuka dengan pesan galat. */
+  readonly onConflict: () => void;
 }
 
-/** Beri `key` = line|day|version dari parent agar draft ter-reset saat berpindah sel atau setelah tersimpan. */
-export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pending, needed, onChanged }: Props) {
+/** Beri `key` = line|day dari parent agar draft ter-reset saat popup dibuka untuk sel lain. */
+export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pending, needed, onSaved, onConflict }: Props) {
   const [reason, setReason] = useState(existing?.reason ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -42,11 +45,11 @@ export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pend
     setError('');
     try {
       await op();
-      onChanged();
+      onSaved();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Gagal menyimpan. Coba lagi.');
-      // Konflik versi: muat ulang agar form memakai versi terbaru.
-      if (e instanceof ApiError && e.status === 409) onChanged();
+      // Konflik versi: muat ulang agar penyimpanan berikutnya memakai versi terbaru.
+      if (e instanceof ApiError && e.status === 409) onConflict();
     } finally {
       setBusy(false);
     }
@@ -65,8 +68,7 @@ export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pend
   const remove = (): Promise<void> => run(() => api.del(`/api/v3/line-notes?line=${encodeURIComponent(line)}&day=${day}`));
 
   return (
-    <section className="subpanel reason-box" id="reason-box" aria-label="Kenapa tidak jalan?" data-pending={pending ? '' : undefined}>
-      <h3>Kenapa tidak jalan?</h3>
+    <div className="reason-box" id="reason-box">
       {!canEdit ? (
         existing ? (
           <p className="reason-view">
@@ -123,6 +125,6 @@ export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pend
           {existing?.updated_by ? <p className="reason-by">Terakhir diisi oleh {existing.updated_by}.</p> : null}
         </>
       )}
-    </section>
+    </div>
   );
 }
