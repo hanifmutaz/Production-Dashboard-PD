@@ -11,6 +11,7 @@ import { MON } from '../lib/format';
 import { Icon } from '../lib/icons';
 import { useConfig } from '../lib/kpi';
 import { siteName, visibleSites } from '../lib/sites';
+import { summarizeRows } from '../lib/siteSummary';
 import { useApi } from '../lib/useApi';
 
 const Host = 'production-monitoring' as unknown as 'div';
@@ -226,23 +227,11 @@ export function Monitoring({ site }: { readonly site: string }) {
   }
   const selected = rows.find((r) => r.line === state.line) ?? null;
 
-  const summarize = (list: readonly MRow[]) => {
-    const withPlan = list.filter(planned);
-    const s = (f: (r: MRow) => number | null): number | null => {
-      const v = withPlan.map(f).filter((x): x is number => x !== null);
-      return v.length ? v.reduce((a, b) => a + b, 0) : null;
-    };
-    const actual = s((r) => r.actual);
-    const plan = s((r) => r.toDate);
-    const measured = withPlan.filter((r) => gapFor(r) !== null);
-    return {
-      actual,
-      plan,
-      gap: actual !== null && plan !== null ? actual - plan : null,
-      behind: measured.filter((r) => (gapFor(r) ?? 0) < 0).length,
-      measured: measured.length,
-    };
-  };
+  const summarize = (list: readonly MRow[]) =>
+    summarizeRows(
+      list.map((r) => ({ ...r, gap: gapFor(r) })),
+      { cutoffDay, elapsedWork, dailyOutput },
+    );
   const total = summarize(data);
   const monthlySum = data.map((r) => r.monthly).filter((x): x is number => x !== null);
   const totalBand = band(total.actual, total.plan);
