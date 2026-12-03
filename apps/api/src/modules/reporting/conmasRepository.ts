@@ -59,6 +59,7 @@ export interface DetailRow {
 }
 
 export interface LineDayAggregate {
+  readonly basis?: import('@v3/shared').ProductionBasis;
   readonly line: string;
   readonly date: string;
   readonly rowCount: number;
@@ -176,8 +177,20 @@ ORDER BY 1, 2`;
     const n = lines.length;
     const oee = c.num(C.oee);
     const jt = c.num(C.jam_target);
+    const slot = c.rc.PRODUCT_SLOTS[0];
+    const shift = c.text(C.shift);
+    const two = `LOWER(${shift}) LIKE '%2 shift%'`;
+    const three = `LOWER(${shift}) LIKE '%3 shift%'`;
     const validOee = `${oee} >= 0 AND ${oee} <= 100 AND ${jt} > 0`;
     const sql = `SELECT ${c.lineExpr} AS line, ${c.dateText} AS date, COUNT(*) AS row_count,
+  SUM(${c.numAgg(C.reject_p027)} + ${c.numAgg(C.reject_p028)} + ${c.numAgg(C.reject_m107)}) AS reject_all,
+  SUM(${c.numAgg(C.performance)} * ${c.numAgg(C.jam_efektif)}) AS performance_minutes,
+  SUM(${c.numAgg(C.oee)} * ${c.numAgg(C.jam_efektif)}) AS oee_minutes,
+  SUM(${c.numAgg(C.output_actual)} * ${slot ? c.numAgg(slot.actual) : '0'}) / 60.0 AS run_min,
+  SUM(CASE WHEN ${two} THEN 480 WHEN ${three} THEN 420 ELSE 0 END) AS shift_min,
+  SUM(CASE WHEN ${two} THEN 720 WHEN ${three} THEN 420 ELSE 0 END) AS day_min,
+  SUM(CASE WHEN ${two} THEN 180 ELSE 0 END) AS no_order_min,
+  SUM(${c.numAgg(C.change_point)}) AS change_min,
   SUM(${c.numAgg(C.output_plan)}) AS plan,
   SUM(${c.numAgg(C.output_actual)}) AS actual,
   SUM(${c.numAgg(C.reject_m107)}) AS reject_m107,
@@ -207,6 +220,20 @@ ORDER BY ${c.lineExpr}, ${c.dateText}`;
       line: String(r['line']),
       date: String(r['date']),
       rowCount: toNum0(r['row_count']),
+      basis: {
+        actual: toNum0(r.actual),
+        reject: toNum0(r.reject_all),
+        targetMin: toNum0(r.jam_target),
+        effectiveMin: toNum0(r.jam_efektif),
+        performanceMinutes: toNum0(r.performance_minutes),
+        oeeMinutes: toNum0(r.oee_minutes),
+        runMin: toNum0(r.run_min),
+        shiftMin: toNum0(r.shift_min),
+        dayMin: toNum0(r.day_min),
+        noOrderMin: toNum0(r.no_order_min),
+        stopMin: ['m_machine', 'm_man', 'm_material', 'm_method', 'm_other', 'change_min'].reduce((a, k) => a + toNum0(r[k]), 0),
+      },
+
       plan: toNum0(r['plan']),
       actual: toNum0(r['actual']),
       rejectM107: toNum0(r['reject_m107']),

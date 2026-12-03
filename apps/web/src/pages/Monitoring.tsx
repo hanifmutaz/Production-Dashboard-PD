@@ -375,7 +375,7 @@ export function Monitoring({ site }: { readonly site: string }) {
               <table className="site-kpi-table" role="table">
                 <thead role="rowgroup">
                   <tr role="row">
-                    {['Lokasi', 'Output Plan', 'Output Actual', 'Gap', 'Bekidoritsu', 'Line di Bawah Target'].map((h) => (
+                    {['Lokasi', 'Output Plan', 'Output Actual', 'Gap', 'Pencapaian output', 'Line di Bawah Target'].map((h) => (
                       <th scope="col" role="columnheader" key={h}>
                         {h}
                       </th>
@@ -401,7 +401,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                           </>,
                         )}
                         {kcell(
-                          'Bekidoritsu',
+                          'Pencapaian output',
                           text === '—' ? (
                             <strong>—</strong>
                           ) : (

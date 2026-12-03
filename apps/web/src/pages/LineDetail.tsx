@@ -1,3 +1,4 @@
+import { combineProduction, productionKpi } from '@v3/shared';
 // Port V.line mockup (layar kiosk/iPad) → /reporting/line-detail, /line-metrics, /reject.
 import { useEffect, useState, type ReactNode } from 'react';
 import type { LineDayMetrics, LineDetail as LD, LineStatus, RejectItem } from '@v3/shared';
@@ -244,16 +245,10 @@ export function LineDetail({ line }: { readonly line: string }) {
   const plan = rg ? rsum((r) => r.plan) : (d?.output_plan ?? null);
   const act = rg ? rsum((r) => r.actual) : (d?.output_total ?? null);
   const rej = rg ? rsum((r) => r.reject) : (d?.reject_qty ?? null);
-  const ppm = rg
-    ? act !== null && rej !== null && act + rej > 0
-      ? Math.round((rej / (act + rej)) * 1e6)
-      : 0
-    : (d?.qty_reject_ppm ?? null);
+  const rangeKpi = rr.length ? productionKpi(combineProduction(rr.flatMap((r) => r.basis ?? []))) : null;
+  const ppm = rg ? (rangeKpi?.ppm ?? null) : (d?.qty_reject_ppm ?? null);
   const dev = plan !== null && act !== null ? plan - act : null;
-  const bek = plan && act !== null ? Math.round((act / plan) * 100) : null;
-  const oeeVals = rr.filter((r) => r.oee !== null);
-  // OEE rentang = rata-rata harian (label "rata-rata" seperti mockup); live/harian = OEE berbobot bulan berjalan.
-  const oee = oeeVals.length ? Math.round(oeeVals.reduce((a, r) => a + (r.oee ?? 0), 0) / oeeVals.length) : null;
+  const bek = (rg ? rangeKpi : d?.shiftKpi)?.bekidoritsu ?? null;
   const stm = rg ? rsum((r) => r.stoptime) : (d?.stoptime_total ?? null);
   const swi = d?.cycle_time_swi ?? null;
   const ca = d?.cycle_time_actual ?? null;
@@ -403,7 +398,7 @@ export function LineDetail({ line }: { readonly line: string }) {
   );
   const q = (rej ?? 0) > 0;
   const defs = rejects.data ?? [];
-  const oeeShown = rg ? oee : (mo?.oee ?? null);
+  const oeeShown = rg ? (rangeKpi?.oee ?? null) : (d?.shiftKpi?.shiftOee ?? null);
 
   return (
     <div className="ln">
@@ -512,9 +507,9 @@ export function LineDetail({ line }: { readonly line: string }) {
             <Lmc lb="Total Stoptime" v={stm === null ? '-' : fmt(stm)} c="or" u="menit" s nb badge={badge} />
           </div>
           <div className="avs">
-            <Lav lb="Bekidoritsu" p={plan ? bek : null} c={cc(plan ? bek : null)} />
+            <Lav lb="Bekidoritsu" p={bek} c={cc(bek)} />
             <Lav
-              lb={`OEE${rg ? ' (rata-rata)' : ' (bulan berjalan)'}`}
+              lb={`OEE${rg ? ' (periode)' : ' (shift)'}`}
               p={oeeShown === null ? null : Math.round(oeeShown)}
               c={cc(achievedMetric(oeeShown, 'oee', kpi))}
             />

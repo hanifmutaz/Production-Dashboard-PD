@@ -48,7 +48,7 @@ describe('export dataset mockup (server-side)', () => {
       'Stoptime (menit)',
     ]);
     expect(res.body.data.total).toBe(2);
-    expect(res.body.data.rows).toContainEqual(['2026-11-24', 'Hirose Internal', 'L01', 1000, 900, 100, 90, 30]);
+    expect(res.body.data.rows).toContainEqual(['2026-11-24', 'Hirose Internal', 'L01', 1000, 900, 100, 0, 0]);
   });
 
   it('total periode (agg=tot) & filter line', async () => {

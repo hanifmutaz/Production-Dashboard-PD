@@ -1,3 +1,4 @@
+import { productionKpi } from '@v3/shared';
 // Port masterView/masterTrend/masterLineTable mockup → data API (summary, trend, line-metrics).
 import { useState, type ReactNode } from 'react';
 import type { LineDayMetrics, LineStatus, SummaryTotals } from '@v3/shared';
@@ -128,7 +129,7 @@ function LineTable({
   const [sort, setSort] = useState('def');
   const band = useBand();
   const list = rows
-    .map((r) => ({ ...r, run: status.get(r.line) ?? r.reports > 0, b: pctOf(r.actual, r.plan) }))
+    .map((r) => ({ ...r, run: status.get(r.line) ?? r.reports > 0, b: r.bekidoritsu }))
     .filter((x) => {
       if (!x.line.toLowerCase().includes(q.toLowerCase())) return false;
       if (flt === 'off') return !x.run;
@@ -201,9 +202,9 @@ function LineTable({
                   <td>{x.run ? <Chp t="Running" tone="ok" /> : <Chp t="Tidak Running" tone="bad" />}</td>
                   <td>{fmt(x.plan)}</td>
                   <td>{fmt(x.actual)}</td>
-                  <td className={x.plan > 0 ? band(x.b) : ''}>{x.plan > 0 && x.b !== null ? `${P(x.b)}%` : '—'}</td>
-                  <td>{x.reports ? `${fmt(x.shugyo)} m` : '—'}</td>
-                  <td>{x.reports ? `${fmt(x.sogo)} m` : '—'}</td>
+                  <td className={band(x.b)}>{x.b !== null ? `${P(x.b)}%` : '—'}</td>
+                  <td>{x.reports && x.basis ? `${P(productionKpi(x.basis).shugyo)}%` : '—'}</td>
+                  <td>{x.reports && x.basis ? `${P(productionKpi(x.basis).sogo)}%` : '—'}</td>
                   <td>
                     <AchievementValue value={x.oee} metric="oee" />
                   </td>
@@ -272,6 +273,7 @@ export function Master({ site }: { readonly site: string }) {
 
   const trendDays = (trend.data?.days ?? []).filter((point) => point.date >= `${month}-01` && point.date <= limit);
   const m = monthSum.data;
+  const monthlyKpi = m?.basis ? productionKpi(m.basis) : null;
   const d = daySum.data;
   const dayPct = d ? pctOf(d.output_actual, d.output_plan) : null;
   const monthLabel = `${MON[Number(month.slice(5)) - 1] ?? ''} ${month.slice(0, 4)}`;
@@ -358,6 +360,9 @@ export function Master({ site }: { readonly site: string }) {
             <Stat label="Total qty reject" value={m ? fmt(m.qty_reject) : '—'} unit="pcs" tone="caution" />
             <Stat label="Total reject ppm" value={m?.reject_ppm !== null && m ? fmt(m.reject_ppm ?? 0) : '—'} unit="ppm" tone="caution" />
             <Stat label="Total stop time" value={m ? fmt(m.stoptime_total) : '—'} unit="menit" tone="loss" href={stopHref} />
+            {(['availability', 'performance', 'quality', 'oee', 'sogo', 'shugyo', 'kikai'] as const).map((key) => (
+              <Stat key={key} label={key.toUpperCase()} value={monthlyKpi ? P(monthlyKpi[key]) : '—'} unit="%" />
+            ))}
           </div>
         </section>
         <div className="master-middle">
@@ -410,7 +415,11 @@ export function Master({ site }: { readonly site: string }) {
             <Step scope="day" label={fd(day)} prev={day > `${month}-01`} next={day < limit} onStep={stepDay} />
           </div>
           <div className="master-rank-grid">
-            <Tcard title="Top Output Terendah" head={['Line', 'Bekidoritsu', 'Output']} rows={outputRows.length ? outputRows : empty(3)} />
+            <Tcard
+              title="Top Output Terendah"
+              head={['Line', 'Pencapaian output', 'Output']}
+              rows={outputRows.length ? outputRows : empty(3)}
+            />
             <Tcard title="Top Reject Tertinggi" head={['Line', 'Reject', 'Output']} rows={rejectRows.length ? rejectRows : empty(3)} />
             <Tcard
               title="Top Stoptime Tertinggi"
@@ -426,7 +435,7 @@ export function Master({ site }: { readonly site: string }) {
           </div>
           <div className="master-kpis daily">
             <Stat label="Total output" value={d ? `${fmt(d.output_actual)} / ${fmt(d.output_plan)}` : '—'} unit="pcs" tone="accent" />
-            <Stat label="Bekidoritsu" value={dayPct === null ? '—' : `${P(dayPct)}%`} tone={band(dayPct)} />
+            <Stat label="Pencapaian output" value={dayPct === null ? '—' : `${P(dayPct)}%`} tone={band(dayPct)} />
             <Stat label="Overall OEE" value={d?.oee === null || !d ? '—' : `${P(d.oee)}%`} tone={band(oeeRatio)} />
             <Stat label="Line aktif" value={`${active.length} / ${rows.length}`} tone="caution" />
           </div>

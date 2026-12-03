@@ -1,8 +1,10 @@
 // Logika reporting (LOGIC_SPEC §2, §4, §7, §8 + keputusan OPEN_QUESTIONS 2026-11-25).
 // Rumus diambil dari @v3/shared — tidak ditulis ulang di sini.
 import {
+  combineProduction,
+  productionKpi,
+  type ProductionBasis,
   addDays,
-  bekidoritsu,
   deviasi,
   eachDate,
   elapsedSince,
@@ -14,16 +16,13 @@ import {
   isPercentAnomaly,
   isRowStale,
   missingRunningFields,
-  oeeFromWeightedSums,
   operatorAvailability,
   parseShiftLabel,
   pickActiveRow,
-  rejectPpm,
   resolveShiftAndDate,
   shiftWindowFromLabel,
   slotLabel,
   startOfDay,
-  stoptimeTotal,
   toWib,
   weightedOee,
   type BreakdownLine,
@@ -39,6 +38,7 @@ import {
   type SummaryTotals,
   type TrendDay,
 } from '@v3/shared';
+import { reportBasis } from './productionBasis.js';
 import { notFound } from '../../http/errors.js';
 import type { LineRecord, LinesRepository } from '../masterData/linesRepository.js';
 import type { SettingsService } from '../settings/settingsService.js';
@@ -74,11 +74,6 @@ export function filledRunningFields(row: DetailRow): Set<RunningField> {
   if (row.num.output_plan !== null) filled.add('output_plan');
   if (row.num.output_actual !== null) filled.add('output_actual');
   return filled;
-}
-
-function nullableStoptime(target: number | null, efektif: number | null): number | null {
-  if (target === null && efektif === null) return null;
-  return stoptimeTotal(target ?? 0, efektif ?? 0);
 }
 
 export class ReportingService {
@@ -177,9 +172,13 @@ export class ReportingService {
   ): LineDetail {
     const n = row.num;
     const product = activeProduct(row.products);
+    const basis = reportBasis(row);
+    const rates = productionKpi(basis);
+    const shiftKpi = { ...rates, bekidoritsu: row.products[0]?.actual ? rates.bekidoritsu : null };
     const plan = n.output_plan;
     const actual = n.output_actual;
     return {
+      shiftKpi,
       line: row.line,
       shift: row.shift,
       tanggal: row.tanggal,
@@ -195,9 +194,9 @@ export class ReportingService {
       output_plan: plan,
       output_total: actual,
       deviasi_target: plan !== null && actual !== null ? deviasi(plan, actual) : null,
-      reject_qty: n.reject_m107,
-      qty_reject_ppm: n.reject_ppm,
-      stoptime_total: nullableStoptime(n.jam_target, n.jam_efektif),
+      reject_qty: basis.reject,
+      qty_reject_ppm: shiftKpi.ppm,
+      stoptime_total: basis.stopMin,
       stoptime_man: n.stoptime_man,
       stoptime_machine: n.stoptime_machine,
       stoptime_material: n.stoptime_material,
@@ -279,8 +278,7 @@ export class ReportingService {
     );
     let plan = 0;
     let actual = 0;
-    let reject = 0;
-    let stoptime = 0;
+    const currentBasis: ProductionBasis[] = [];
     let sogo = 0;
     let shugyo = 0;
     let kikai = 0;
@@ -303,8 +301,7 @@ export class ReportingService {
       for (const r of mine) {
         plan += r.num.output_plan ?? 0;
         actual += r.num.output_actual ?? 0;
-        reject += r.num.reject_m107 ?? 0;
-        stoptime += stoptimeTotal(r.num.jam_target ?? 0, r.num.jam_efektif ?? 0);
+        currentBasis.push(reportBasis(r));
         sogo += r.num.sogo ?? 0;
         shugyo += r.num.shugyo ?? 0;
         kikai += r.num.kikai ?? 0;
@@ -312,6 +309,8 @@ export class ReportingService {
       }
     }
     const oee = weightedOee(oeeItems);
+    const basis = combineProduction(currentBasis);
+    const kpi = productionKpi(basis);
     return {
       lines_total: activeLines.length,
       lines_running: counts.running,
@@ -319,10 +318,11 @@ export class ReportingService {
       lines_not_running: counts.not_running,
       output_plan: plan,
       output_actual: actual,
-      qty_reject: reject,
-      reject_ppm: rejectPpm(reject, actual),
-      stoptime_total: stoptime,
-      oee: oee.value,
+      basis,
+      qty_reject: basis.reject,
+      reject_ppm: kpi.ppm,
+      stoptime_total: basis.stopMin,
+      oee: currentBasis.length ? kpi.oee : null,
       oee_anomaly_count: oee.anomalies,
       sogo,
       shugyo,
@@ -360,7 +360,8 @@ export class ReportingService {
       }
     }
     const actual = sum((a) => a.actual);
-    const reject = sum((a) => a.rejectM107);
+    const basis = combineProduction(agg.flatMap((a) => a.basis ?? []));
+    const kpi = productionKpi(basis);
     return {
       lines_total: lines.length,
       lines_running: withData.size,
@@ -368,16 +369,11 @@ export class ReportingService {
       lines_not_running: notRunning,
       output_plan: sum((a) => a.plan),
       output_actual: actual,
-      qty_reject: reject,
-      reject_ppm: rejectPpm(reject, actual),
-      stoptime_total: stoptimeTotal(
-        sum((a) => a.jamTarget),
-        sum((a) => a.jamEfektif),
-      ),
-      oee: oeeFromWeightedSums(
-        sum((a) => a.oeeWeighted),
-        sum((a) => a.oeeWeight),
-      ),
+      basis,
+      qty_reject: basis.reject,
+      reject_ppm: kpi.ppm,
+      stoptime_total: basis.stopMin,
+      oee: agg.length ? kpi.oee : null,
       oee_anomaly_count: sum((a) => a.oeeAnomaly),
       sogo: sum((a) => a.sogo),
       shugyo: sum((a) => a.shugyo),
@@ -403,25 +399,21 @@ export class ReportingService {
       const sum = (f: (a: LineDayAggregate) => number): number => list.reduce((acc, a) => acc + f(a), 0);
       const plan = sum((a) => a.plan);
       const actual = sum((a) => a.actual);
-      const reject = sum((a) => a.rejectM107);
+      const basis = combineProduction(list.flatMap((a) => a.basis ?? []));
+      const kpi = productionKpi(basis);
       return {
         line,
         date,
         reports: sum((a) => a.rowCount),
         plan,
         actual,
-        reject,
-        reject_ppm: rejectPpm(reject, actual),
-        bekidoritsu: plan > 0 ? bekidoritsu(actual, plan) : null,
-        stoptime: stoptimeTotal(
-          sum((a) => a.jamTarget),
-          sum((a) => a.jamEfektif),
-        ),
+        basis,
+        reject: basis.reject,
+        reject_ppm: kpi.ppm,
+        bekidoritsu: kpi.bekidoritsu,
+        stoptime: basis.stopMin,
         stoptime_4m: [0, 1, 2, 3, 4].map((i) => sum((a) => a.m4[i] ?? 0)) as unknown as [number, number, number, number, number],
-        oee: oeeFromWeightedSums(
-          sum((a) => a.oeeWeighted),
-          sum((a) => a.oeeWeight),
-        ),
+        oee: list.length ? kpi.rankingOee : null,
         oee_anomaly_count: sum((a) => a.oeeAnomaly),
         sogo: sum((a) => a.sogo),
         shugyo: sum((a) => a.shugyo),
@@ -450,13 +442,12 @@ export class ReportingService {
       agg = (await this.aggregates(start, end, opts.location)).agg;
     }
     const today = formatIsoDate(this.nowWib());
-    const byDate = new Map<string, { plan: number; actual: number; jt: number; je: number; rows: number }>();
+    const byDate = new Map<string, { plan: number; actual: number; stop: number; rows: number }>();
     for (const a of agg) {
-      const cur = byDate.get(a.date) ?? { plan: 0, actual: 0, jt: 0, je: 0, rows: 0 };
+      const cur = byDate.get(a.date) ?? { plan: 0, actual: 0, stop: 0, rows: 0 };
       cur.plan += a.plan;
       cur.actual += a.actual;
-      cur.jt += a.jamTarget;
-      cur.je += a.jamEfektif;
+      cur.stop += a.basis?.stopMin ?? 0;
       cur.rows += a.rowCount;
       byDate.set(a.date, cur);
     }
@@ -467,15 +458,14 @@ export class ReportingService {
         date,
         plan: d?.plan ?? 0,
         actual: d?.actual ?? 0,
-        stoptime: d ? stoptimeTotal(d.jt, d.je) : 0,
+        stoptime: d?.stop ?? 0,
         hasData: !future && d !== undefined && d.rows > 0,
       };
     });
     const plan = days.reduce((acc, d) => acc + d.plan, 0);
     const actual = days.reduce((acc, d) => acc + d.actual, 0);
-    const jt = [...byDate.values()].reduce((acc, d) => acc + d.jt, 0);
-    const je = [...byDate.values()].reduce((acc, d) => acc + d.je, 0);
-    return { days, totals: { plan, actual, bekidoritsu: bekidoritsu(actual, plan), stoptime: stoptimeTotal(jt, je) } };
+    const basis = combineProduction(agg.flatMap((a) => a.basis ?? []));
+    return { days, totals: { plan, actual, bekidoritsu: productionKpi(basis).bekidoritsu, stoptime: basis.stopMin } };
   }
 
   /** Breakdown per line untuk rentang bebas (LOGIC_SPEC §8). */
@@ -491,16 +481,17 @@ export class ReportingService {
       const byDate = new Map(mine.map((a) => [a.date, a]));
       const plan = mine.reduce((acc, a) => acc + a.plan, 0);
       const actual = mine.reduce((acc, a) => acc + a.actual, 0);
-      const reject = mine.reduce((acc, a) => acc + a.rejectM107, 0);
+      const basis = combineProduction(mine.flatMap((a) => a.basis ?? []));
+      const rates = productionKpi(basis);
       return {
         line_code: l.line_code,
         product_name: productByLine.get(l.line_code) ?? null,
         tempat: l.location,
         output_plan: plan,
         output_actual: actual,
-        qty_reject: reject,
-        reject_ppm: rejectPpm(reject, actual),
-        bekidoritsu: bekidoritsu(actual, plan),
+        qty_reject: basis.reject,
+        reject_ppm: rates.ppm,
+        bekidoritsu: rates.bekidoritsu,
         deviasi: deviasi(plan, actual),
         days: dates.map((date) => {
           const a = byDate.get(date);

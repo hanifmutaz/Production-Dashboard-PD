@@ -1,3 +1,5 @@
+import { combineProduction, type ProductionBasis } from '@v3/shared';
+import { reportBasis } from '../reporting/productionBasis.js';
 import { z } from 'zod';
 import { isProductionLine } from '../masterData/lineCodes.js';
 import { NUMERIC_KEYS, TEXT_KEYS, type DetailRow, type LineDayAggregate, type SlotEventRow } from '../reporting/conmasRepository.js';
@@ -10,6 +12,21 @@ const text = z.string().max(4000).nullable();
 const identity = { line, date: z.iso.date() };
 const totals = z.object({
   ...identity,
+  basis: z
+    .object({
+      actual: n,
+      reject: n,
+      targetMin: n,
+      effectiveMin: n,
+      performanceMinutes: n,
+      oeeMinutes: n,
+      runMin: n,
+      shiftMin: n,
+      dayMin: n,
+      noOrderMin: n,
+      stopMin: n,
+    })
+    .optional(),
   rowCount: n.int().positive(),
   plan: n,
   actual: n,
@@ -72,7 +89,13 @@ export class SnapshotRepository {
     return (await this.entries('details', first, last)).filter((r) => dates.includes(r.tanggal) && lines.includes(r.line));
   }
   async aggregateByLineDate(lines: readonly string[], start: string, end: string): Promise<LineDayAggregate[]> {
-    return (await this.entries('totals', start, end)).filter((r) => lines.includes(r.line));
+    const totals = (await this.entries('totals', start, end)).filter((r) => lines.includes(r.line));
+    const missing = new Map<string, ProductionBasis[]>();
+    for (const r of totals) if (!r.basis) missing.set(r.date + '/' + r.line, []);
+    if (missing.size) {
+      for (const r of await this.entries('details', start, end)) missing.get(r.tanggal + '/' + r.line)?.push(reportBasis(r));
+    }
+    return totals.map((r) => ({ ...r, basis: r.basis ?? combineProduction(missing.get(r.date + '/' + r.line) ?? []) }));
   }
   async fetchSlotEvents(lines: readonly string[], start: string, end: string): Promise<SlotEventRow[]> {
     return (await this.entries('events', start, end)).filter((r) => lines.includes(r.line));

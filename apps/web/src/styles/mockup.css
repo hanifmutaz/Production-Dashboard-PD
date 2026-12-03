@@ -1030,7 +1030,7 @@ hub-output-trend{display:flex;flex:1;flex-direction:column;justify-content:cente
   .hub-output-charts{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 }
 @container hub-panel (min-width:960px){
-  .hub-kpis{grid-template-columns:repeat(7,minmax(0,1fr))}
+  .hub-kpis{grid-template-columns:repeat(8,minmax(0,1fr))}
 }
 @container hub-panel (max-width:520px){
   .hub-output-charts .card{padding:12px}

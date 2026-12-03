@@ -79,7 +79,7 @@ describe('reporting API (fixture pg-mem)', () => {
     expect(d.shift).toBe('Shift 1 (2 Shift)');
     expect(d.deviasi_target).toBe(550); // OQ-006: plan − actual
     expect(d.missing_fields).toEqual([]);
-    expect(d.stoptime_total).toBe(1);
+    expect(d.stoptime_total).toBe(0);
     expect(d.availability_operator).toBe(46);
     expect(d.product_name).toBe('PRODUK B'); // slot terakhir yang terisi
     expect(d.hourly).toHaveLength(9);
@@ -128,9 +128,9 @@ describe('reporting API (fixture pg-mem)', () => {
       output_plan: 1500,
       output_actual: 950,
       qty_reject: 10,
-      reject_ppm: 10417, // 10 / (950 + 10) × 1e6
-      stoptime_total: 1,
-      oee: 90,
+      reject_ppm: 10e6 / 950,
+      stoptime_total: 0,
+      oee: 0,
       oee_anomaly_count: 0,
     });
   });
@@ -139,7 +139,7 @@ describe('reporting API (fixture pg-mem)', () => {
     const res = await viewer.get('/api/v3/reporting/trend/range?start=2026-11-22&end=2026-11-25');
     const days = res.body.data.days;
     expect(days.map((d: { hasData: boolean }) => d.hasData)).toEqual([false, true, true, false]);
-    expect(res.body.data.totals).toMatchObject({ plan: 2400, actual: 1800, bekidoritsu: 75 });
+    expect(res.body.data.totals).toMatchObject({ plan: 2400, actual: 1800, bekidoritsu: 0 });
   });
 
   it('breakdown: deviasi = plan − actual, PPM dari SUM, produk live dari report terbaru', async () => {
@@ -149,8 +149,8 @@ describe('reporting API (fixture pg-mem)', () => {
       output_plan: 1900,
       output_actual: 1300,
       deviasi: 600,
-      reject_ppm: 11407,
-      bekidoritsu: 68.4,
+      reject_ppm: 15e6 / 1300,
+      bekidoritsu: 0,
       product_name: 'PRODUK B',
     });
     const l02 = res.body.data.lines.find((l: { line_code: string }) => l.line_code === 'L02');

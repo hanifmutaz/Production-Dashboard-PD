@@ -45,8 +45,8 @@ describe('reporting untuk halaman', () => {
       output_plan: 1500,
       output_actual: 1300,
       qty_reject: 10,
-      reject_ppm: 7634,
-      stoptime_total: 60,
+      reject_ppm: 10e6 / 1300,
+      stoptime_total: 30,
       stoptime_4m: [20, 5, 1, 3, 1],
     });
     const none = await admin.get('/api/v3/reporting/summary/range?start=2026-10-01&end=2026-10-02');
@@ -62,8 +62,8 @@ describe('reporting untuk halaman', () => {
       reports: 1,
       plan: 1000,
       actual: 900,
-      bekidoritsu: 90,
-      reject_ppm: 10989,
+      bekidoritsu: 0,
+      reject_ppm: 10e6 / 900,
       stoptime: 30,
       stoptime_4m: [20, 5, 1, 3, 1],
       oee: 80,

@@ -22,6 +22,11 @@ test('transisi per tanggal produksi, pengiriman ulang dan koreksi tetap terpisah
     { line: '41SY31', date: next, shift, actual: 700, productionMode: null },
     { line: '41SY31', date: next, shift, actual: 800, productionMode: 'false' },
   ]);
+  const C = h.rc.COLS;
+  const first = h.rc.PRODUCT_SLOTS[0]!;
+  h.conmasDb.public.none(`UPDATE fixture_report_dev SET "${first.actual}"=12, "${C.reject_p027}"=2,
+    "${C.reject_p028}"=3, "${C.change_point}"=15, "${C.jam_target}"=100,
+    "${C.jam_efektif}"=80, "${C.performance}"=75`);
   const gp = await readProductionDay(reader, cols, date),
     sy = await readProductionDay(reader, cols, next);
   expect(gp.totals).toMatchObject([{ line: '41GP24', actual: 215, plan: 0 }]);
@@ -36,9 +41,14 @@ test('transisi per tanggal produksi, pengiriman ulang dan koreksi tetap terpisah
   expect((await push('sgp', gp, t)).body).toMatchObject({ ok: true, accepted: true });
   expect((await push('systech', sy, t)).body).toMatchObject({ ok: true, accepted: true });
   await push('sgp', gp, t);
+  // Legacy sender has no additive basis. Reconstruct it from the corrected report.
   const revised = {
     ...gp,
-    totals: gp.totals.map((r) => ({ ...r, actual: 217 })),
+    totals: gp.totals.map((r) => {
+      const legacy = { ...r, actual: 217 };
+      delete legacy.basis;
+      return legacy;
+    }),
     details: gp.details.map((r) => ({ ...r, num: { ...r.num, output_actual: 217 } })),
   };
   expect((await push('sgp', revised, next + 'T05:00:01.456Z')).body.accepted).toBe(true);
@@ -47,8 +57,14 @@ test('transisi per tanggal produksi, pengiriman ulang dan koreksi tetap terpisah
   await h.createUser('pilot', 'admin');
   const user = await loginAs(h, 'pilot');
   const daily = (site: string, day: string) => user.get('/api/v3/reporting/summary/daily?date=' + day + '&location=' + site);
-  expect((await daily('sgp', date)).body).toMatchObject({ status: 'ok', data: { output_actual: 217 } });
-  expect((await daily('systech', next)).body).toMatchObject({ status: 'ok', data: { output_actual: 106 } });
+  expect((await daily('sgp', date)).body).toMatchObject({
+    status: 'ok',
+    data: { output_actual: 217, basis: { actual: 217, runMin: 43.4, reject: 5, stopMin: 15, performanceMinutes: 6000 } },
+  });
+  expect((await daily('systech', next)).body).toMatchObject({
+    status: 'ok',
+    data: { output_actual: 106, basis: { actual: 106, runMin: 21.2, reject: 5, stopMin: 15, performanceMinutes: 6000 } },
+  });
   expect((await daily('systech', date)).body).toMatchObject({ data: null, status: 'unavailable' });
   expect((await user.get('/api/v3/reporting/summary/monthly?year=2026&month=11&location=sgp')).body).toMatchObject({
     data: null,

@@ -1,3 +1,4 @@
+import { combineProduction, productionKpi } from '@v3/shared';
 // Port V.hub + hubDaily/hubMonthly/hubK/hubT/hubLocationCharts mockup → data API.
 import { useState, type ReactNode } from 'react';
 import type { SummaryTotals } from '@v3/shared';
@@ -7,7 +8,7 @@ import { DayPicker, RangePicker, rangeLabel } from '../components/Picker';
 import { achievementLabel } from '../lib/achievement';
 import { useAuth } from '../lib/auth';
 import { addD, dayList, MIN_D, presetRange, type Range } from '../lib/dates';
-import { fd, fmt } from '../lib/format';
+import { fd, fmt, P } from '../lib/format';
 import { useConfig } from '../lib/kpi';
 import { visibleSites, siteName, SITE_INFO } from '../lib/sites';
 import { useApi } from '../lib/useApi';
@@ -34,15 +35,18 @@ function HubKpis({ rows }: { readonly rows: readonly Row[] }) {
   const actual = sum((s) => s.output_actual);
   const pct = pctOf(actual, plan);
   const rej = sum((s) => s.qty_reject);
-  const ppm = actual + rej > 0 ? Math.round((rej / (actual + rej)) * 1e6) : null;
+  const ppm = actual > 0 ? Math.round((rej / actual) * 1e6) : null;
+  const bases = matched.flatMap((r) => r.s?.basis ?? []);
+  const rates = productionKpi(combineProduction(bases));
   const has = matched.length > 0;
   return (
     <div className="kpis hub-kpis">
       <Kp2 l="Output plan" v={has ? fmt(plan) : '—'} d="pcs" tone="" />
       <Kp2 l="Output actual" v={has ? fmt(actual) : '—'} d="pcs" tone="" />
-      <Kp2 l="Bekidoritsu" v={<AchievementValue value={pct} />} d={achievementLabel(pct)} tone={band(pct)} />
-      <Kp2 l="Sogo" v={has ? fmt(sum((s) => s.sogo)) : '—'} d="menit" tone="" />
-      <Kp2 l="Shugyo" v={has ? fmt(sum((s) => s.shugyo)) : '—'} d="menit" tone="" />
+      <Kp2 l="Pencapaian output" v={<AchievementValue value={pct} />} d={achievementLabel(pct)} tone={band(pct)} />
+      {(['sogo', 'shugyo', 'kikai'] as const).map((key) => (
+        <Kp2 key={key} l={key.toUpperCase()} v={bases.length ? P(rates[key]) + '%' : '—'} d="" tone="" />
+      ))}
       <Kp2 l="Reject ppm" v={<AchievementValue value={ppm} metric="ppm" />} d="gabungan lokasi" tone="" />
       <Kp2 l="Deviasi (Plan − Actual)" v={has ? fmt(plan - actual) : '—'} d="pcs" tone={band(pct)} />
     </div>
@@ -59,6 +63,7 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
     'Bekidoritsu',
     'Sogo',
     'Shugyo',
+    'Kikai',
     'Jumlah reject',
     'Reject ppm',
     'Total stoptime',
@@ -79,6 +84,7 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
       </thead>
       <tbody>
         {rows.map(({ site, ok, s, status }) => {
+          const rates = s?.basis ? productionKpi(s.basis) : null;
           const cells: ReactNode[] = [
             <>
               <span className="dot" style={{ background: SITE_INFO[site as 'internal'].color }}></span>
@@ -92,9 +98,8 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
           cells.push(
             s ? fmt(s.output_plan) : '—',
             s ? fmt(s.output_actual) : '—',
-            <AchievementValue value={s ? pctOf(s.output_actual, s.output_plan) : null} />,
-            s ? `${fmt(s.sogo)} m` : '—',
-            s ? `${fmt(s.shugyo)} m` : '—',
+            <AchievementValue value={rates?.bekidoritsu ?? null} />,
+            ...(['sogo', 'shugyo', 'kikai'] as const).map((key) => (rates ? P(rates[key]) + '%' : '—')),
             s ? fmt(s.qty_reject) : '—',
             <AchievementValue value={s?.reject_ppm ?? null} metric="ppm" />,
             s ? `${fmt(s.stoptime_total)} m` : '—',
@@ -178,7 +183,7 @@ function LocationCharts({
             <h2>Bekidoritsu per Lokasi</h2>
             <div className="sb">{label}</div>
             {rows.map(({ site, s }) => {
-              const p = s ? pctOf(s.output_actual, s.output_plan) : null;
+              const p = s?.basis ? productionKpi(s.basis).bekidoritsu : null;
               return (
                 <div className="hub-comparison" key={site}>
                   <span className="hub-comparison-label">{siteName(site)}</span>

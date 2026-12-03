@@ -102,7 +102,7 @@ describe('OQ-012: cek stale bisa diatur', () => {
 });
 
 describe('OQ-004/005/007: agregasi harian', () => {
-  it('OEE berbobot jam_target; OEE minus dihitung anomali & dikeluarkan; Sogo/Shugyo/Kikai dijumlah', async () => {
+  it('OEE dashboard tanpa performance menghasilkan nol; anomali sumber dan menit mentah tetap tersedia', async () => {
     const { h, admin } = await setup();
     h.addReports([
       { ...complete, oee: 90, jamTarget: 480, sogo: 15, shugyo: 15, kikai: 0 },
@@ -110,8 +110,7 @@ describe('OQ-004/005/007: agregasi harian', () => {
       { ...complete, line: 'L03', shift: 'Shift 1 (3 Shift)', oee: 50, jamTarget: 60, sogo: 3, shugyo: 3, kikai: 3 },
     ]);
     const res = await admin.get('/api/v3/reporting/summary/daily?date=2026-11-24');
-    // (90×480 + 50×60) / 540 = 85,6  (rata-rata biasa lama = 13)
-    expect(res.body.data).toMatchObject({ oee: 85.6, oee_anomaly_count: 1, sogo: 58, shugyo: 58, kikai: 3 });
+    expect(res.body.data).toMatchObject({ oee: 0, oee_anomaly_count: 1, sogo: 58, shugyo: 58, kikai: 3 });
   });
 
   it('/reporting/reports menandai report anomali, nilai mentah tidak diubah', async () => {

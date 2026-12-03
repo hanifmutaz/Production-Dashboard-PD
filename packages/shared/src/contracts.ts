@@ -28,6 +28,7 @@ export interface HourlyPoint {
 }
 
 export interface LineDetail {
+  readonly shiftKpi?: ReturnType<typeof import('./productionReport.js').productionKpi>;
   readonly line: string;
   readonly shift: string | null;
   readonly tanggal: string | null;
@@ -69,6 +70,7 @@ export interface DataEnvelope<T> {
 }
 
 export interface SummaryTotals {
+  readonly basis?: import('./productionReport.js').ProductionBasis;
   readonly lines_total: number;
   readonly lines_running: number;
   readonly lines_waiting: number;
@@ -95,6 +97,7 @@ export interface SummaryTotals {
 
 /** Metrik satu line pada satu tanggal (atau total periode bila date = null). */
 export interface LineDayMetrics {
+  readonly basis?: import('./productionReport.js').ProductionBasis;
   readonly line: string;
   readonly date: string | null;
   readonly reports: number;
@@ -126,7 +129,7 @@ export interface TrendDay {
 
 export interface RangeTrend {
   readonly days: readonly TrendDay[];
-  readonly totals: { readonly plan: number; readonly actual: number; readonly bekidoritsu: number; readonly stoptime: number };
+  readonly totals: { readonly plan: number; readonly actual: number; readonly bekidoritsu: number | null; readonly stoptime: number };
 }
 
 export interface BreakdownLine {
@@ -137,7 +140,7 @@ export interface BreakdownLine {
   readonly output_actual: number;
   readonly qty_reject: number;
   readonly reject_ppm: number | null;
-  readonly bekidoritsu: number;
+  readonly bekidoritsu: number | null;
   /** Plan − Actual (OQ-006). */
   readonly deviasi: number;
   readonly days: readonly { readonly date: string; readonly plan: number; readonly actual: number; readonly hasData: boolean }[];
