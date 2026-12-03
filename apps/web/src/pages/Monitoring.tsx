@@ -2,7 +2,17 @@
 // CSS template dimuat HANYA di shadow root, sama seperti mockup.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { DEFAULT_SHIFT_CONFIG, workProgress, type LineDayMetrics, type ShiftConfig } from '@v3/shared';
+import {
+  DEFAULT_SHIFT_CONFIG,
+  needsNoOutputReason,
+  noOutputReasonLabel,
+  noOutputReasonPending,
+  workProgress,
+  type LineDayMetrics,
+  type NoOutputDay,
+  type ShiftConfig,
+} from '@v3/shared';
+import { NoOutputReasonBox, type LineNote } from '../components/NoOutputReasonBox';
 import templateCss from '../styles/monitoring-template.css?inline';
 import { AchievementCaption, AchievementLegend, achievementBand, achievementLabel } from '../lib/achievement';
 import { useAuth } from '../lib/auth';
@@ -98,7 +108,7 @@ function useShadow(): [React.RefObject<HTMLDivElement | null>, ShadowRoot | null
 
 export function Monitoring({ site }: { readonly site: string }) {
   const [hostRef, shadow] = useShadow();
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const { kpi, raw, sites } = useConfig();
   const visible = visibleSites(me);
   const multi = visible.length > 1;
@@ -126,6 +136,7 @@ export function Monitoring({ site }: { readonly site: string }) {
     meeting: false,
     lossCategory: '',
     lossMetric: 'minutes' as 'minutes' | 'count',
+    hideIdle: false,
   });
   useEffect(() => setState((s) => ({ ...s, location: site, line: '', shift: 0, lossCategory: '' })), [site]);
   const set = (p: Partial<typeof state>): void => setState((s) => ({ ...s, ...p }));
@@ -158,6 +169,9 @@ export function Monitoring({ site }: { readonly site: string }) {
   const events = useApi<{ events: StopEvent[] }>(
     state.line ? `/api/v3/reporting/stoptime?start=${selDate}&end=${selDate}&line=${encodeURIComponent(state.line)}` : null,
   );
+  // Keterangan manual "kenapa tidak jalan" (tabel line_day_notes, DB dashboard) untuk bulan berjalan.
+  const notes = useApi<LineNote[]>(today ? `/api/v3/line-notes?start=${month}-01&end=${monthEnd}` : null);
+  const noteMap = new Map((notes.data ?? []).map((n) => [`${n.line_code}|${n.day}`, n]));
   const calRef = useRef<HTMLDialogElement>(null);
   const [calSite, setCalSite] = useState<string>(visible[0] ?? 'internal');
 
@@ -224,10 +238,29 @@ export function Monitoring({ site }: { readonly site: string }) {
     if (q === null) return 'missing';
     return band(q, dayTarget(r, day));
   };
+  const dayInfo = (r: MRow, day: number): NoOutputDay => ({
+    isWorkDay: isWork(day, r.site),
+    day: `${month}-${pad(day)}`,
+    today,
+    target: dayTarget(r, day),
+    output: dailyOutput(r, day),
+  });
+  const noteOf = (r: MRow, day: number): LineNote | undefined => noteMap.get(`${r.line}|${month}-${pad(day)}`);
+  const pendingOf = (r: MRow, day: number): boolean => noOutputReasonPending(dayInfo(r, day), noteOf(r, day) !== undefined);
+  const pendingCount = (r: MRow): number => {
+    let n = 0;
+    for (let day = 1; day <= cutoffDay; day += 1) if (pendingOf(r, day)) n += 1;
+    return n;
+  };
+  // Line tanpa target dan tanpa output sama sekali bulan ini → cukup ditandai "Tidak ada plan".
+  const isIdle = (r: MRow): boolean =>
+    r.monthly === null && r.dailyTarget === null && (r.actual ?? 0) === 0 && [...r.daily.values()].every((m) => !(m.plan > 0));
 
   const locationRows = data.filter((r) => state.location === 'all' || r.site === state.location);
   let rows = locationRows.filter((r) => {
+    if (state.hideIdle && isIdle(r)) return false;
     if (state.status === 'unplanned') return r.monthly === null;
+    if (state.status === 'no-reason') return pendingCount(r) > 0;
     if (state.status === '') return true;
     return band(r.actual, planned(r) ? r.toDate : null) === state.status;
   });
@@ -296,6 +329,23 @@ export function Monitoring({ site }: { readonly site: string }) {
     const target = shadow?.getElementById('investigasi');
     if (target && (innerWidth < 800 || target.getBoundingClientRect().top > innerHeight - 120)) target.scrollIntoView({ block: 'start' });
   };
+
+  const selInfo = selected ? dayInfo(selected, state.day) : null;
+  const selNote = selected ? noteOf(selected, state.day) : undefined;
+  const reasonBox =
+    selected && selInfo && (needsNoOutputReason(selInfo) || selNote) ? (
+      <NoOutputReasonBox
+        key={`${selected.line}|${selInfo.day}|${selNote?.version ?? 0}`}
+        line={selected.line}
+        day={selInfo.day}
+        dayLabel={`${state.day} ${MON[Number(month.slice(5)) - 1] ?? ''}`}
+        existing={selNote ?? null}
+        canEdit={can('dashboard.investigate') && (me?.locations.includes(selected.site) ?? false)}
+        pending={noOutputReasonPending(selInfo, selNote !== undefined)}
+        needed={needsNoOutputReason(selInfo)}
+        onChanged={notes.reload}
+      />
+    ) : null;
 
   const siteTotals = visible.map((s) => ({ site: s, ...summarize(data.filter((r) => r.site === s)) }));
   const attainment = (a: number | null, p: number | null): number => (p && a !== null ? Math.max(0, a / p) : 0);
@@ -466,7 +516,12 @@ export function Monitoring({ site }: { readonly site: string }) {
                 <option value="ach-yellow">Mendekati target</option>
                 <option value="ach-green">Tercapai</option>
                 <option value="unplanned">Tanpa target</option>
+                <option value="no-reason">Alasan belum diisi</option>
               </select>
+              <label className="hide-idle" htmlFor="hide-idle">
+                <input id="hide-idle" type="checkbox" checked={state.hideIdle} onChange={(e) => set({ hideIdle: e.target.checked })} />
+                Sembunyikan line tanpa plan
+              </label>
               <button
                 type="button"
                 className="btn"
@@ -579,6 +634,21 @@ export function Monitoring({ site }: { readonly site: string }) {
                               {r.line}
                               {combined ? <small className="line-site">{siteName(r.site)}</small> : null}
                             </button>
+                            {isIdle(r) ? (
+                              <small className="line-note idle" title="Tidak ada target dan tidak ada output bulan ini">
+                                Tidak ada plan
+                              </small>
+                            ) : (
+                              ((n) =>
+                                n > 0 ? (
+                                  <small
+                                    className="line-note pending"
+                                    title={`${n} hari ada target tetapi tanpa output dan belum diberi alasan`}
+                                  >
+                                    Belum diisi · {n}
+                                  </small>
+                                ) : null)(pendingCount(r))
+                            )}
                           </td>
                           <td title={r.product || undefined}>{r.product || '—'}</td>
                           <td title={`${r.scheme} shift`}>{r.scheme} sh</td>
@@ -599,6 +669,13 @@ export function Monitoring({ site }: { readonly site: string }) {
                             const q = dailyOutput(r, d);
                             const cls = dayClass(r, d);
                             const chosen = active && d === state.day;
+                            const cellNote = noteOf(r, d);
+                            const cellPending = pendingOf(r, d);
+                            const reasonText = cellNote
+                              ? `${noOutputReasonLabel(cellNote.reason)}${cellNote.note ? ` — ${cellNote.note}` : ''}`
+                              : cellPending
+                                ? 'Alasan belum diisi — klik untuk mengisi'
+                                : undefined;
                             return (
                               <td key={d} className={i === 0 ? 'group-divider' : ''}>
                                 <button
@@ -607,10 +684,16 @@ export function Monitoring({ site }: { readonly site: string }) {
                                   data-line={r.line}
                                   data-day={d}
                                   aria-pressed={chosen}
-                                  aria-label={`${r.line}, ${d} ${MON[Number(month.slice(5)) - 1] ?? ''}, ${q === null ? 'belum ada output tercatat' : `${fmt(q)} pcs`}`}
+                                  aria-label={`${r.line}, ${d} ${MON[Number(month.slice(5)) - 1] ?? ''}, ${q === null ? 'belum ada output tercatat' : `${fmt(q)} pcs`}${cellNote ? `, alasan: ${reasonText}` : cellPending ? ', alasan belum diisi' : ''}`}
+                                  {...(reasonText ? { title: reasonText } : {})}
                                   onClick={() => pickLine(r.line, d)}
                                 >
                                   {fmt(q)}
+                                  {cellNote ? (
+                                    <i className="nd filled" aria-hidden="true" />
+                                  ) : cellPending ? (
+                                    <i className="nd pending" aria-hidden="true" />
+                                  ) : null}
                                 </button>
                               </td>
                             );
@@ -700,6 +783,7 @@ export function Monitoring({ site }: { readonly site: string }) {
           band={band}
           isWork={(d) => isWork(d, selected?.site)}
           loading={reports.loading}
+          reasonBox={reasonBox}
         />
         <p className="footer">Sumber: laporan i-Reporter (ConMas) · target line dari Settings → Target Produksi.</p>
       </div>
@@ -786,9 +870,25 @@ interface DetailProps {
   readonly band: (a: number | null, t: number | null) => string;
   readonly isWork: (d: number) => boolean;
   readonly loading: boolean;
+  readonly reasonBox: ReactNode;
 }
 
-function Detail({ row, state, set, month, cutoffDay, nDays, reports, events, dailyOutput, dayTarget, band, isWork, loading }: DetailProps) {
+function Detail({
+  row,
+  state,
+  set,
+  month,
+  cutoffDay,
+  nDays,
+  reports,
+  events,
+  dailyOutput,
+  dayTarget,
+  band,
+  isWork,
+  loading,
+  reasonBox,
+}: DetailProps) {
   const monthName = MON[Number(month.slice(5)) - 1] ?? '';
   const tabs = (
     <div className="tabbar" aria-label="Tampilan investigasi">
@@ -1192,6 +1292,7 @@ function Detail({ row, state, set, month, cutoffDay, nDays, reports, events, dai
         </div>
       </header>
       <div className="detail-body" id="detail-body">
+        {reasonBox}
         <section className="subpanel">{chart}</section>
         <section className="subpanel">{shiftPanel}</section>
         {state.tab === 'loss' ? loss : outputPanel}

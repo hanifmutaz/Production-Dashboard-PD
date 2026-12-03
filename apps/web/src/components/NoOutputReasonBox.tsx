@@ -1,0 +1,128 @@
+// Kotak "Kenapa tidak jalan?" di panel Investigasi Monitoring: alasan manual untuk line yang punya target
+// tetapi tidak ada output pada tanggal terpilih. Dirender di dalam shadow root Monitoring (CSS: monitoring-template.css).
+import { useState } from 'react';
+import { NO_OUTPUT_NOTE_MAX, NO_OUTPUT_REASONS, noOutputReasonError, noOutputReasonLabel } from '@v3/shared';
+import { api, ApiError } from '../lib/api';
+
+export interface LineNote {
+  readonly line_code: string;
+  readonly day: string;
+  readonly reason: string;
+  readonly note: string;
+  readonly version: number;
+  readonly updated_by?: string | null;
+  readonly updated_at?: string;
+}
+
+interface Props {
+  readonly line: string;
+  readonly day: string;
+  readonly dayLabel: string;
+  readonly existing: LineNote | null;
+  readonly canEdit: boolean;
+  /** Hari sudah lewat dan belum ada alasan. */
+  readonly pending: boolean;
+  /** Masih perlu alasan? false = output sudah ada, catatan lama hanya ditampilkan agar bisa dihapus. */
+  readonly needed: boolean;
+  readonly onChanged: () => void;
+}
+
+/** Beri `key` = line|day|version dari parent agar draft ter-reset saat berpindah sel atau setelah tersimpan. */
+export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pending, needed, onChanged }: Props) {
+  const [reason, setReason] = useState(existing?.reason ?? '');
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const invalid = reason ? noOutputReasonError(reason, note) : 'Pilih alasan terlebih dahulu.';
+  const dirty = reason !== (existing?.reason ?? '') || note.trim() !== (existing?.note ?? '');
+
+  const run = async (op: () => Promise<unknown>): Promise<void> => {
+    setBusy(true);
+    setError('');
+    try {
+      await op();
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Gagal menyimpan. Coba lagi.');
+      // Konflik versi: muat ulang agar form memakai versi terbaru.
+      if (e instanceof ApiError && e.status === 409) onChanged();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = (): Promise<void> =>
+    run(() =>
+      api.put('/api/v3/line-notes', {
+        line_code: line,
+        day,
+        reason,
+        note: note.trim(),
+        ...(existing ? { version: existing.version } : {}),
+      }),
+    );
+  const remove = (): Promise<void> => run(() => api.del(`/api/v3/line-notes?line=${encodeURIComponent(line)}&day=${day}`));
+
+  return (
+    <section className="subpanel reason-box" id="reason-box" aria-label="Kenapa tidak jalan?" data-pending={pending ? '' : undefined}>
+      <h3>Kenapa tidak jalan?</h3>
+      {!canEdit ? (
+        existing ? (
+          <p className="reason-view">
+            <b>{noOutputReasonLabel(existing.reason)}</b>
+            {existing.note ? ` — ${existing.note}` : ''}
+            {existing.updated_by ? <small> · diisi {existing.updated_by}</small> : null}
+          </p>
+        ) : (
+          <p className="reason-view">Belum ada alasan untuk {dayLabel}.</p>
+        )
+      ) : (
+        <>
+          <p>
+            {needed
+              ? `Target ada tetapi tidak ada output pada ${dayLabel}.${pending ? ' Alasan belum diisi.' : ''}`
+              : `Output sudah tercatat pada ${dayLabel}; alasan lama masih tersimpan.`}
+          </p>
+          <div className="reason-form">
+            <label htmlFor="reason-code">Alasan</label>
+            <select id="reason-code" value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)}>
+              <option value="">Pilih alasan…</option>
+              {NO_OUTPUT_REASONS.map((r) => (
+                <option key={r.code} value={r.code}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            <label htmlFor="reason-note">Catatan{reason === 'other' ? ' (wajib)' : ' (opsional)'}</label>
+            <input
+              id="reason-note"
+              type="text"
+              value={note}
+              maxLength={NO_OUTPUT_NOTE_MAX}
+              disabled={busy}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Catatan singkat"
+            />
+            <div className="reason-actions">
+              <button type="button" className="btn primary" disabled={busy || !dirty || invalid !== null} onClick={() => void save()}>
+                {existing ? 'Perbarui' : 'Simpan'}
+              </button>
+              {existing ? (
+                <button type="button" className="btn" disabled={busy} onClick={() => void remove()}>
+                  Hapus
+                </button>
+              ) : null}
+            </div>
+          </div>
+          {error ? (
+            <p className="reason-error" role="alert">
+              {error}
+            </p>
+          ) : null}
+          {existing?.updated_by ? <p className="reason-by">Terakhir diisi oleh {existing.updated_by}.</p> : null}
+        </>
+      )}
+    </section>
+  );
+}

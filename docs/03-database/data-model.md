@@ -17,3 +17,8 @@ Status uji: migrasi dijalankan di **pg-mem**. **Belum di Postgres asli** (BLK-00
 - Tabel baru `line_targets(line_code, year, month, target, work_days, note, version, …)` — target per line (Monitoring Output).
 - `device_pairing_codes` + `line_code`, `device_name`; `devices` + `line_code` — iPad terikat ke satu line.
 - Settings `config.*` (tanpa migrasi): `config.general`, `config.kpi` (ketat), `config.display` (ketat), `config.source`, `config.machines|products|causes|defects|alerts` (`{rows}` ketat).
+
+## Migrasi — `1733000000000_line_day_notes.sql`
+- Tabel baru `line_day_notes(line_code, day, reason, note, version, updated_by, updated_at)`, PK `(line_code, day)`, FK `line_code → lines`, indeks `day`. Satu alasan manual per line per tanggal produksi ("kenapa line tidak jalan").
+- `day` = teks `YYYY-MM-DD` (bebas zona waktu, sama dengan `sync_commands`). `reason` tanpa CHECK agar daftar alasan (`NO_OUTPUT_REASONS` di `packages/shared`) bisa bertambah tanpa migrasi; divalidasi di API.
+- Rollback: `npm run db:migrate:down` menghapus tabel (catatan alasan hilang).

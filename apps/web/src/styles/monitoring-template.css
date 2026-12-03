@@ -727,3 +727,24 @@ td{font-weight:600}
   background:var(--bg); color:var(--dim); border-color:var(--bd); opacity:1;
 }
 .btn:focus-visible { outline:2px solid var(--action-fill); outline-offset:3px; }
+
+/* Keterangan "kenapa line tidak jalan" (line-day notes) */
+.cell-pick{position:relative}
+.cell-pick .nd{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;pointer-events:none}
+.cell-pick .nd.filled{background:var(--blue)}
+.cell-pick .nd.pending{background:transparent;border:2px solid var(--red)}
+.line-note{display:block;font-size:10px;font-weight:650;line-height:1.25;margin-top:2px;white-space:normal}
+.line-note.pending{color:var(--red)}
+.line-note.idle{color:var(--dim)}
+.hide-idle{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
+.hide-idle input{margin:0}
+.reason-box{grid-column:1/-1}
+.reason-box[data-pending]{border-color:var(--red)}
+.reason-form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;align-items:center;margin-top:9px;max-width:620px}
+.reason-form label{font-size:12px;font-weight:650}
+.reason-form input[type=text]{width:100%;min-width:0;height:36px;padding:0 9px;border:1px solid var(--line);background:var(--white);border-radius:7px;font-size:14px}
+.reason-actions{grid-column:2;display:flex;gap:8px;flex-wrap:wrap}
+.reason-error{color:var(--red)!important;font-weight:650}
+.reason-by{font-size:11px}
+.reason-view small{color:var(--dim)}
+@media(max-width:720px){.reason-form{grid-template-columns:minmax(0,1fr)}.reason-actions{grid-column:1}}

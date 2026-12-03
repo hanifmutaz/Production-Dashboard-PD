@@ -25,6 +25,7 @@ import { ColumnSql } from './modules/reporting/columns.js';
 import { ConmasRepository } from './modules/reporting/conmasRepository.js';
 import { ReportingService, type Clock } from './modules/reporting/reportingService.js';
 import { reportingRoutes } from './modules/reporting/routes.js';
+import { lineNotesRoutes } from './modules/lineNotes/routes.js';
 import { planningRoutes } from './modules/planning/routes.js';
 import { settingsRoutes } from './modules/settings/routes.js';
 import { SettingsService } from './modules/settings/settingsService.js';
@@ -190,6 +191,7 @@ export function createApp(deps: AppDeps): Express {
     '/api/v3/planning',
     planningRoutes(deps.dashboard, (site, year, month) => executive.getCalendar(site as Tempat, year, month)),
   );
+  app.use('/api/v3/line-notes', lineNotesRoutes(deps.dashboard, deps.clock ?? Date.now));
   app.use('/api/v3/settings', settingsRoutes(deps.dashboard, settingsService));
   app.use(
     '/api/v3/sync-control',

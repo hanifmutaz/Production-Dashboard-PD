@@ -60,6 +60,7 @@ const MIGRATIONS = [
   '1732700000000_tv_screen.sql',
   '1732800000000_user_registration.sql',
   '1732900000000_sync_control.sql',
+  '1733000000000_line_day_notes.sql',
 ];
 
 export function migrationStatements(): string[] {
