@@ -1,6 +1,6 @@
 // Port <production-monitoring> mockup (web component + shadow DOM + template CSS) → data API.
 // CSS template dimuat HANYA di shadow root, sama seperti mockup.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   DEFAULT_SHIFT_CONFIG,
@@ -12,6 +12,7 @@ import {
   workProgress,
   type LineDayMetrics,
   type NoOutputDay,
+  type RejectItem,
   type ShiftConfig,
 } from '@v3/shared';
 import { NoOutputReasonBox, type LineNote } from '../components/NoOutputReasonBox';
@@ -179,6 +180,9 @@ export function Monitoring({ site }: { readonly site: string }) {
   const events = useApi<{ events: StopEvent[] }>(
     state.line ? `/api/v3/reporting/stoptime?start=${selDate}&end=${selDate}&line=${encodeURIComponent(state.line)}` : null,
   );
+  const rejects = useApi<RejectItem[]>(
+    state.line ? `/api/v3/reporting/reject?start=${selDate}&end=${selDate}&line=${encodeURIComponent(state.line)}` : null,
+  );
   // Keterangan manual "kenapa tidak jalan" (tabel line_day_notes, DB dashboard) untuk bulan berjalan.
   const notes = useApi<LineNote[]>(today ? `/api/v3/line-notes?start=${month}-01&end=${monthEnd}` : null);
   const noteMap = new Map((notes.data ?? []).map((n) => [`${n.line_code}|${n.day}`, n]));
@@ -200,7 +204,10 @@ export function Monitoring({ site }: { readonly site: string }) {
       const a = anchor.getBoundingClientRect();
       const scroller = anchor.closest('.matrix-scroll');
       const visibleRect = scroller?.getBoundingClientRect();
-      if (visibleRect && (a.bottom < visibleRect.top || a.top > visibleRect.bottom || a.right < visibleRect.left || a.left > visibleRect.right)) {
+      if (
+        visibleRect &&
+        (a.bottom < visibleRect.top || a.top > visibleRect.bottom || a.right < visibleRect.left || a.left > visibleRect.right)
+      ) {
         bubble.style.visibility = 'hidden';
         return;
       }
@@ -237,7 +244,9 @@ export function Monitoring({ site }: { readonly site: string }) {
     };
   }, [tip]);
   useEffect(() => {
-    const dismiss = (e: KeyboardEvent): void => { if (e.key === 'Escape') setTip(null); };
+    const dismiss = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setTip(null);
+    };
     window.addEventListener('keydown', dismiss);
     return () => window.removeEventListener('keydown', dismiss);
   }, []);
@@ -795,7 +804,11 @@ export function Monitoring({ site }: { readonly site: string }) {
                                   data-day={d}
                                   aria-pressed={chosen}
                                   aria-label={`${r.line}, ${d} ${MON[Number(month.slice(5)) - 1] ?? ''}, ${q === null ? 'belum ada output tercatat' : `${fmt(q)} pcs`}${cellNote ? `, alasan: ${reasonText}` : cellPending ? ', alasan belum diisi' : ''}`}
-                                  aria-describedby={tip?.anchor.dataset.line === r.line && tip?.anchor.dataset.day === String(d) ? 'monitoring-cell-tip' : undefined}
+                                  aria-describedby={
+                                    tip?.anchor.dataset.line === r.line && tip?.anchor.dataset.day === String(d)
+                                      ? 'monitoring-cell-tip'
+                                      : undefined
+                                  }
                                   onMouseEnter={(e) => showTip(e, r, d)}
                                   onMouseLeave={() => setTip(null)}
                                   onFocus={(e) => showTip(e, r, d)}
@@ -895,6 +908,7 @@ export function Monitoring({ site }: { readonly site: string }) {
           nDays={nDays}
           reports={reports.data ?? []}
           events={events.data?.events ?? []}
+          rejects={rejects.data ?? []}
           dailyOutput={dailyOutput}
           dayTarget={dayTarget}
           band={band}
@@ -1027,6 +1041,7 @@ interface DetailProps {
   readonly nDays: number;
   readonly reports: readonly Report[];
   readonly events: readonly StopEvent[];
+  readonly rejects: readonly RejectItem[];
   readonly dailyOutput: (r: MRow, d: number) => number | null;
   readonly dayTarget: (r: MRow, d: number) => number | null;
   readonly band: (a: number | null, t: number | null) => string;
@@ -1044,6 +1059,7 @@ function Detail({
   nDays,
   reports,
   events,
+  rejects,
   dailyOutput,
   dayTarget,
   band,
@@ -1140,7 +1156,7 @@ function Detail({
           )}
         </span>
       </div>
-      <div className="chart" aria-label={`Grafik output harian ${monthName}`}>
+      <div className="chart" style={{ '--chart-days': nDays } as CSSProperties} aria-label={`Grafik output harian ${monthName}`}>
         {bars}
       </div>
       <div className="chart-legend">
@@ -1239,6 +1255,8 @@ function Detail({
           .flatMap((r) => r.items.map(([name, , , qty, swi, actual]) => ({ name, qty, swi, actual }))),
       ),
     }));
+  const rejectTotal = rejects.reduce((a, r) => a + r.qty, 0);
+  const rejectMax = Math.max(1, ...rejects.map((r) => r.qty));
   const loss = (
     <section className="subpanel detail-table">
       <div className="subhead">
@@ -1444,6 +1462,46 @@ function Detail({
             <p>{selected.length ? 'Tidak ada durasi tercatat untuk pilihan ini.' : 'Belum ada laporan shift pada tanggal ini.'}</p>
           )}
         </div>
+      </div>
+      <div className="loss-panel reject-panel" data-reject-breakdown>
+        <div className="subhead">
+          <h4>Breakdown Reject</h4>
+          <span className="badge">{dayLabel}</span>
+        </div>
+        {rejects.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>Jenis defect</th>
+                <th className="num">Qty</th>
+                <th className="num">Porsi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rejects.map(({ name, qty }) => (
+                <tr key={name}>
+                  <td>
+                    <span className="loss-name">{name}</span>
+                    <span className="loss-track" aria-hidden="true">
+                      <i style={{ width: `${Math.max(0, (qty / rejectMax) * 100)}%` }}></i>
+                    </span>
+                  </td>
+                  <td className="num">{fmt(qty)} pcs</td>
+                  <td className="num">{rejectTotal > 0 ? `${oneDecimal.format((qty / rejectTotal) * 100)}%` : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total reject</th>
+                <td className="num">{fmt(rejectTotal)} pcs</td>
+                <td className="num">{rejectTotal > 0 ? '100%' : '—'}</td>
+              </tr>
+            </tfoot>
+          </table>
+        ) : (
+          <p>{loading ? 'Memuat…' : 'Tidak ada reject tercatat pada tanggal ini.'}</p>
+        )}
       </div>
     </section>
   );

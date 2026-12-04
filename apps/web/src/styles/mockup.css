@@ -95,7 +95,7 @@ th.fut{background:var(--act)}.mix td,.mix th{padding:0 10px;font-size:12px}
 html{scroll-behavior:smooth;scrollbar-gutter:stable}
 *{scrollbar-width:thin;scrollbar-color:var(--sb) transparent}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--sb);border-radius:8px;border:2px solid transparent;background-clip:content-box}::-webkit-scrollbar-thumb:hover{background:var(--dim);background-clip:content-box}
-nav,.tw{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.tw{scroll-behavior:smooth}
+nav{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.tw{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;overscroll-behavior-y:auto}.tw{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html,.tw{scroll-behavior:auto}}
 .kpis.k8{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(124px,1fr);gap:10px;overflow-x:auto;padding-bottom:4px}
 .k8 .card{padding:12px 14px}.k8 .kv{font-size:22px;margin:2px 0}.k8 .kl{font-size:10px;letter-spacing:.4px;line-height:1.3}.k8 .kd{font-size:11px}.k8 .nw{display:table;margin:3px 0 0}
