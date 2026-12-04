@@ -1222,44 +1222,41 @@ function Detail({
             ) : null}
           </strong>
         </div>
-        <div className="loss-ct" id="loss-ct" aria-label="Cycle Time per shift">
-          <b>
-            Cycle Time per Shift <small>SWI → Actual (detik)</small>
-          </b>
-          {ctShifts.length ? (
-            ctShifts.map(({ n, ct }) => {
-              const empty = ct.swi === null && ct.actual === null;
-              const detail = ct.slots
-                .map((x) => `${x.name ?? 'Produk'}: SWI ${fmt(x.swi)} → Actual ${fmt(x.actual)} detik (qty ${fmt(x.qty)})`)
-                .join('\n');
-              return (
-                <span
-                  className="ct-cell"
-                  data-shift={n}
-                  key={n}
-                  title={ct.slots.length > 1 ? `Rata-rata berbobot qty ${ct.slots.length} produk\n${detail}` : detail || undefined}
-                >
-                  <em>{n ? `Shift ${n}` : 'Shift —'}</em>
-                  {empty ? (
-                    <b>—</b>
-                  ) : (
-                    <>
-                      <b className={ct.slow ? 'neg' : 'pos'}>
-                        {fmt(ct.swi)} → {fmt(ct.actual)}
-                      </b>
-                      {ct.gapPct !== null ? <small className={ct.slow ? 'neg' : 'pos'}>{signed(ct.gapPct)}%</small> : null}
-                      {ct.slots.length > 1 ? <small>{ct.slots.length} produk</small> : null}
-                    </>
-                  )}
-                </span>
-              );
-            })
-          ) : (
-            <span className="ct-cell">
-              <b>—</b>
-            </span>
-          )}
-        </div>
+        {(ctShifts.length ? ctShifts : [null]).map((cell, i, all) => {
+          // Satu kartu CT per shift, satu baris di bawah kartu loss. Kartu mengisi lebar baris (4 kolom grid).
+          const span = Math.floor(4 / all.length) + (i === all.length - 1 ? 4 % all.length : 0);
+          const n = cell?.n ?? 0;
+          const ct = cell?.ct ?? null;
+          const empty = !ct || (ct.swi === null && ct.actual === null);
+          const detail = ct
+            ? ct.slots.map((x) => `${x.name ?? 'Produk'}: SWI ${fmt(x.swi)} → Actual ${fmt(x.actual)} detik (qty ${fmt(x.qty)})`).join('\n')
+            : '';
+          return (
+            <div
+              className="ct-card"
+              data-shift={n}
+              key={n}
+              style={{ '--ct-span': span } as React.CSSProperties}
+              title={ct && ct.slots.length > 1 ? `Rata-rata berbobot qty ${ct.slots.length} produk\n${detail}` : detail || undefined}
+            >
+              {ctShifts.length > 1 || n ? `Cycle Time Shift ${n || '—'}` : 'Cycle Time'}
+              <strong className="metric-inline">
+                {empty || !ct ? (
+                  '—'
+                ) : (
+                  <>
+                    <span className={ct.slow ? 'neg' : 'pos'}>
+                      {fmt(ct.swi)} → {fmt(ct.actual)}
+                    </span>{' '}
+                    <small>detik</small>
+                    {ct.gapPct !== null ? <small className={ct.slow ? 'neg' : 'pos'}> {signed(ct.gapPct)}%</small> : null}
+                    {ct.slots.length > 1 ? <small> · {ct.slots.length} produk</small> : null}
+                  </>
+                )}
+              </strong>
+            </div>
+          );
+        })}
       </div>
       <div className="loss-layout">
         <div className="loss-panel">

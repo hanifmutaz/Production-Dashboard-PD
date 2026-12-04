@@ -759,14 +759,9 @@ td{font-weight:600}
 .reason-view small{color:var(--dim)}
 @media(max-width:720px){.reason-form{grid-template-columns:minmax(0,1fr)}.reason-actions{grid-column:1}}
 
-/* Cycle Time per shift: baris penuh di bawah ringkasan loss. Elemen di dalamnya span/b/em/small (bukan div),
-   supaya tidak ikut aturan `.loss-summary div`. Shift 1 dan Shift 2 berdampingan agar mudah dibandingkan. */
-.loss-summary .loss-ct{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 24px}
-.loss-ct>b{font-size:12px;font-weight:600;color:var(--dim)}
-.loss-ct>b small{margin-left:4px;font-size:11px;font-weight:400}
-.loss-ct .ct-cell{display:inline-flex;align-items:baseline;gap:7px;font-variant-numeric:tabular-nums}
-.loss-ct .ct-cell em{font-style:normal;font-size:12px;color:var(--dim)}
-.loss-ct .ct-cell b{font-size:16px;font-weight:600;color:var(--ink)}
-.loss-ct .ct-cell small{font-size:11px;color:var(--dim)}
-.loss-ct .ct-cell .neg{color:var(--red)}
-.loss-ct .ct-cell .pos{color:var(--green)}
+/* Cycle Time: satu kartu per shift di grid .loss-summary (sama seperti Availability/Quality/Performance Loss).
+   Lebar kartu dibagi rata di baris 4 kolom lewat --ct-span; di layar sempit tiap kartu satu baris penuh. */
+.loss-summary .ct-card{grid-column:span var(--ct-span,1)}
+.loss-summary .ct-card .neg{color:var(--red)}
+.loss-summary .ct-card .pos{color:var(--green)}
+@container (max-width:750px){.loss-summary .ct-card{grid-column:1/-1}}
