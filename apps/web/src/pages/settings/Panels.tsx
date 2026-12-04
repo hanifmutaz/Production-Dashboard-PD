@@ -954,12 +954,13 @@ export function RolesPanel() {
                     className="btn"
                     type="button"
                     data-role-delete={r.code}
-                    onClick={() =>
-                      api
+                    onClick={() => {
+                      if (!window.confirm(`Hapus role "${r.name}"? Pengguna yang memakai role ini dapat kehilangan akses. Tindakan ini tidak bisa dibatalkan.`)) return;
+                      void api
                         .del(`/api/v3/access/roles/${r.code}`)
                         .then(() => (setMsg([`Role ${r.name} dihapus.`, false]), roles.reload(), audit.reload()))
-                        .catch((err: unknown) => setMsg([errText(err), true]))
-                    }
+                        .catch((err: unknown) => setMsg([errText(err), true]));
+                    }}
                   >
                     Hapus
                   </button>

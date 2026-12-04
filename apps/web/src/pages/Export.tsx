@@ -57,6 +57,7 @@ export function Export() {
   const [tplName, setTplName] = useState('');
   const [tplMsg, setTplMsg] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const [warning, setWarning] = useState('');
   const [busy, setBusy] = useState(false);
   const saved = useApi<SavedTemplate[]>('/api/v3/export/templates');
@@ -82,6 +83,8 @@ export function Export() {
   const bodyKey = JSON.stringify({ ...body, format: '', name: '' });
 
   useEffect(() => {
+    setPreview(null);
+    setPreviewLoading(false);
     setWarning('');
     if (!sites.length) {
       setPreview(null);
@@ -94,10 +97,11 @@ export function Export() {
       return;
     }
     let live = true;
+    setPreviewLoading(true);
     api
       .post<Preview>(`/api/v3/export/preview?limit=${limit}`, body)
-      .then((r) => live && setPreview(r.data))
-      .catch((e: unknown) => live && (setPreview(null), setWarning(e instanceof ApiError ? e.message : 'Pratinjau gagal dimuat.')));
+      .then((r) => { if (live) { setPreview(r.data); setPreviewLoading(false); } })
+      .catch((e: unknown) => { if (live) { setPreview(null); setPreviewLoading(false); setWarning(e instanceof ApiError ? e.message : 'Pratinjau gagal dimuat.'); } });
     return () => {
       live = false;
     };
@@ -533,7 +537,7 @@ export function Export() {
                     {limit > 8 ? 'Tampilkan 8 baris' : 'Tampilkan hingga 40 baris'}
                   </button>
                 ) : null}
-                <button className="btn pri" type="button" data-xdl="1" disabled={!preview?.total || busy} onClick={() => void download()}>
+                <button className="btn pri" type="button" data-xdl="1" disabled={!preview?.total || busy || previewLoading} onClick={() => void download()}>
                   <Icon name="dl" size={16} />
                   {busy ? ' Menyiapkan file…' : ` Unduh ${downloadType}`}
                 </button>

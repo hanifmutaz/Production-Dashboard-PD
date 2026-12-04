@@ -739,15 +739,13 @@ td{font-weight:600}
 .hide-idle{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
 .hide-idle input{margin:0}
 :host{position:relative}
-/* Anchored to the actual day cell, with a small 6px gap. */
-:host{--tooltip-bg:var(--ink);--tooltip-fg:var(--white);--tooltip-radius:11px;--tooltip-pad:12px}
-.cell-tip{position:fixed;z-index:1000;left:0;top:0;visibility:hidden;width:max-content;max-width:min(350px,calc(100vw - 20px));min-width:min(210px,calc(100vw - 20px));padding:var(--tooltip-pad) 15px;border-radius:var(--tooltip-radius);background:var(--tooltip-bg);color:var(--tooltip-fg);font-size:14px;line-height:1.45;box-shadow:0 12px 32px #0b163a59;pointer-events:none;display:grid;gap:3px;text-align:left;font-weight:500}
+/* Tooltip component tokens: derived from existing Monitoring theme. */
+:host{--tooltip-surface:var(--ink);--tooltip-content:var(--white);--tooltip-radius:11px;--tooltip-space:12px}
+.cell-tip{position:fixed;z-index:1000;top:0;left:0;visibility:hidden;transform:none;width:max-content;max-width:min(350px,calc(100vw - 20px));min-width:min(210px,calc(100vw - 20px));padding:var(--tooltip-space) 15px;border-radius:var(--tooltip-radius);background:var(--tooltip-surface);color:var(--tooltip-content);font-size:14px;line-height:1.45;box-shadow:0 12px 32px #0b163a59;pointer-events:none;display:grid;gap:3px;text-align:left;font-weight:500}
 .cell-tip::after{content:"";position:absolute;border:6px solid transparent;left:var(--tip-arrow-x,50%);transform:translateX(-50%)}
-.cell-tip[data-side="top"]::after{top:100%;border-top-color:var(--tooltip-bg)}
-.cell-tip[data-side="bottom"]::after{bottom:100%;border-bottom-color:var(--tooltip-bg)}
-.cell-tip b{font-size:15px;font-weight:700}
-.cell-tip span{overflow-wrap:anywhere;white-space:pre-wrap}
-.cell-tip small{font-size:12px;opacity:.78;margin-top:3px}
+.cell-tip[data-side="top"]::after{top:100%;border-top-color:var(--tooltip-surface)}
+.cell-tip[data-side="bottom"]::after{bottom:100%;border-bottom-color:var(--tooltip-surface)}
+.cell-tip b{font-size:15px;font-weight:700}.cell-tip span{overflow-wrap:anywhere;white-space:pre-wrap}.cell-tip small{font-size:12px;opacity:.78;margin-top:3px}
 .reason-strip{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .reason-strip[data-pending]{border-color:var(--red)}
 .reason-dialog{width:min(600px,calc(100% - 26px));background:var(--white)}
@@ -805,7 +803,7 @@ td{font-weight:600}
 .loss-category:has([data-cat=Other]){--bar:var(--cat-other)}
 .loss-category:not([aria-pressed=true]) .loss-track i{opacity:.82}
 .loss-panel table{table-layout:auto}
-.loss-panel tbody td:first-child{width:56%}
+.loss-panel:not(.loss-events) tbody td:first-child{width:56%}
 .loss-panel tfoot th,.loss-panel tfoot td{padding:8px 9px;font-size:12px;font-weight:650;border-top:1px solid var(--line);background:var(--ghost);color:var(--ink);text-align:left}
 .loss-panel tfoot td.num{text-align:right}
 .loss-panel tbody tr:last-child td{border-bottom:1px solid var(--line)}
@@ -825,3 +823,19 @@ td{font-weight:600}
   .loss-events .loss-dur{min-width:0;font-size:12px}
   .loss-category{padding:6px 4px}
 }
+
+/* Rincian Remark: text receives the largest share of available width. */
+.loss-events{--remark-table-min:680px;--remark-pad:10px}
+.loss-events .hscroll{overflow:auto;max-height:340px}
+.loss-events table{table-layout:fixed;width:100%;min-width:var(--remark-table-min)}
+.loss-events :is(th,td){padding:var(--remark-pad) 10px;vertical-align:top}
+.loss-events :is(th,td):first-child{width:14%;white-space:nowrap}
+.loss-events :is(th,td):nth-child(2){width:22%}
+.loss-events :is(th,td):last-child{width:16%;white-space:nowrap}
+.loss-events .loss-issue{min-width:0;width:auto;white-space:normal;overflow-wrap:break-word;word-break:normal;line-height:1.55}
+.loss-events .loss-dur{min-width:0;text-align:right}
+.loss-events .cat-chip{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.loss-events table:has(thead th:nth-child(3):last-child) :is(th,td):first-child{width:17%}
+.loss-events table:has(thead th:nth-child(3):last-child) :is(th,td):nth-child(2){width:65%}
+.loss-events table:has(thead th:nth-child(3):last-child) :is(th,td):last-child{width:18%}
+@container (max-width:480px){.loss-events{--remark-table-min:610px;--remark-pad:9px}.loss-events .loss-issue{min-width:0}}

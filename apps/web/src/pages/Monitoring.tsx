@@ -198,6 +198,12 @@ export function Monitoring({ site }: { readonly site: string }) {
     const reposition = (): void => {
       if (!anchor.isConnected || !bubble.isConnected) return;
       const a = anchor.getBoundingClientRect();
+      const scroller = anchor.closest('.matrix-scroll');
+      const visibleRect = scroller?.getBoundingClientRect();
+      if (visibleRect && (a.bottom < visibleRect.top || a.top > visibleRect.bottom || a.right < visibleRect.left || a.left > visibleRect.right)) {
+        bubble.style.visibility = 'hidden';
+        return;
+      }
       const vw = document.documentElement.clientWidth;
       const vh = window.innerHeight;
       if (a.bottom < 0 || a.top > vh || a.right < 0 || a.left > vw) {

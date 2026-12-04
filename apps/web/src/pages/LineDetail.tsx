@@ -1,6 +1,6 @@
 import { combineProduction, productionKpi } from '@v3/shared';
 // Port V.line mockup (layar kiosk/iPad) → /reporting/line-detail, /line-metrics, /reject.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LineDayMetrics, LineDetail as LD, LineStatus, RejectItem } from '@v3/shared';
 import { Lgd } from '../components/common';
 import { LineChart } from '../components/LineChart';
@@ -196,6 +196,8 @@ export function LineDetail({ line }: { readonly line: string }) {
   const [shift, setShift] = useState<number | null>(null);
   const [rng, setRng] = useState<Range>(() => presetRange('7d', today));
   const [dismissed, setDismissed] = useState<Record<string, boolean>>({});
+  const alarmButtonRef = useRef<HTMLButtonElement>(null);
+  const priorFocusRef = useRef<HTMLElement | null>(null);
   const refreshSec = Number((raw.get('config.display')?.value as { kioskRefresh?: number } | undefined)?.kioskRefresh ?? 10) || 10;
   const live = mode === 'live';
   const rg = mode === 'range';
@@ -264,6 +266,12 @@ export function LineDetail({ line }: { readonly line: string }) {
       }))
     : (d?.hourly ?? []).map((h) => ({ s: h.label, p: h.output_plan, a: h.output_actual, dev: h.deviasi, pct: h.pencapaian }));
 
+  useEffect(() => {
+    if (!(live && st === 'not_running' && !dismissed[`${line}|${st}|${refDate}`])) return;
+    priorFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    alarmButtonRef.current?.focus();
+    return () => { if (priorFocusRef.current?.isConnected) priorFocusRef.current.focus(); };
+  }, [live, st, line, refDate, dismissed]);
   let overlay: ReactNode = null;
   const dk = `${line}|${st}|${refDate}`;
   const badgeOv = (t: string, c: string): ReactNode => <div className={`pill2 ${c}`}>{t}</div>;
@@ -276,13 +284,13 @@ export function LineDetail({ line }: { readonly line: string }) {
         id="alarm"
         role="alertdialog"
         aria-label="Line tidak running"
-        onClick={() => setDismissed({ ...dismissed, [dk]: true })}
       >
         <div className="at">LINE TIDAK RUNNING</div>
         <div className="as">
           Line {line} · {d?.shift ?? ''} · {d?.missing_fields.length ? 'data wajib belum lengkap' : 'belum ada data masuk'}
         </div>
-        <div className="ah">Klik atau tekan Esc untuk menutup</div>
+        <div className="ah">Tekan Esc atau tombol berikut untuk menutup</div>
+        <button ref={alarmButtonRef} type="button" className="btn" onClick={() => setDismissed((old) => ({ ...old, [dk]: true }))}>Tutup alarm</button>
       </div>
     );
   } else if (hist && st === 'no_data') overlay = badgeOv('Tidak ada data produksi pada tanggal ini', 'dm');
