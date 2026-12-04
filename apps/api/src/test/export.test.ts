@@ -127,3 +127,136 @@ describe('export dataset mockup (server-side)', () => {
     expect((await sup.post('/api/v3/export', { ...base, ds: 'rej', columns: ['qty'], name: '../x' })).status).toBe(400);
   });
 });
+
+describe('export: cycle time per shift dan Sogo/Shugyo/Kikai (%)', () => {
+  async function setupCt() {
+    const h = await createHarness();
+    await h.createUser('super1', 'supervisor');
+    h.addReports([
+      // L01: Shift 1 sesuai standar, Shift 2 lebih lambat → harus tampil sebagai dua baris terpisah.
+      {
+        line: 'L01',
+        date: '2026-11-24',
+        shift: 'Shift 1 (2 Shift)',
+        plan: 1000,
+        actual: 900,
+        products: [{ cl: 'CL-A', name: 'PROD-A', mo: 'MO1', qty: 900, swi: 6, actual: 6 }],
+      },
+      {
+        line: 'L01',
+        date: '2026-11-24',
+        shift: 'Shift 2 (2 Shift)',
+        plan: 1000,
+        actual: 800,
+        products: [{ cl: 'CL-A', name: 'PROD-A', mo: 'MO2', qty: 800, swi: 6, actual: 6.9 }],
+      },
+      // L02: dua produk dalam satu shift → rata-rata berbobot qty di dataset per shift, per slot di dataset per produk.
+      {
+        line: 'L02',
+        date: '2026-11-24',
+        shift: 'Shift 1 (2 Shift)',
+        plan: 1000,
+        actual: 1000,
+        products: [
+          { cl: 'CL-B', name: 'PROD-B', mo: 'MO3', qty: 900, swi: 6, actual: 6 },
+          { cl: 'CL-C', name: 'PROD-C', mo: 'MO4', qty: 100, swi: 10, actual: 20 },
+        ],
+      },
+    ]);
+    return { sup: await loginAs(h, 'super1') };
+  }
+
+  it('line_shift: CT Shift 1 dan Shift 2 terpisah, lengkap dengan gap persen', async () => {
+    const { sup } = await setupCt();
+    const res = await sup.post('/api/v3/export/preview', {
+      ...base,
+      ds: 'line_shift',
+      lines: 'l01',
+      columns: ['line', 'shift', 'ctSwi', 'ctAct', 'ctGap'],
+    });
+    expect(res.body.data.columns).toEqual(['Line No', 'Shift', 'CT SWI (detik)', 'CT Actual (detik)', 'Gap CT (%)']);
+    expect(res.body.data.rows).toEqual([
+      ['L01', 'Shift 1', 6, 6, 0],
+      ['L01', 'Shift 2', 6, 6.9, 15],
+    ]);
+    const only2 = await sup.post('/api/v3/export/preview', {
+      ...base,
+      ds: 'line_shift',
+      lines: 'l01',
+      shift: '2',
+      columns: ['shift', 'ctAct'],
+    });
+    expect(only2.body.data.rows).toEqual([['Shift 2', 6.9]]);
+  });
+
+  it('line_shift: beberapa produk → rata-rata berbobot qty; line_product: CT per slot', async () => {
+    const { sup } = await setupCt();
+    const shift = await sup.post('/api/v3/export/preview', {
+      ...base,
+      ds: 'line_shift',
+      lines: 'l02',
+      columns: ['line', 'ctSwi', 'ctAct', 'ctGap'],
+    });
+    // (900×6 + 100×10)/1000 = 6.4 ; (900×6 + 100×20)/1000 = 7.4 ; (7.4−6.4)/6.4 = 15.6%
+    expect(shift.body.data.rows).toEqual([['L02', 6.4, 7.4, 15.6]]);
+    const prod = await sup.post('/api/v3/export/preview', {
+      ...base,
+      ds: 'line_product',
+      lines: 'l02',
+      columns: ['prod', 'qty', 'ctSwi', 'ctAct', 'ctGap'],
+    });
+    expect(prod.body.data.rows).toEqual([
+      ['PROD-B', 900, 6, 6, 0],
+      ['PROD-C', 100, 10, 20, 100],
+    ]);
+  });
+
+  it('Sogo/Shugyo/Kikai (%) per line per hari = rumus dashboard (runMin / dayMin ...) dari gabungan Shift 1 + 2', async () => {
+    const { sup } = await setupCt();
+    // L01: runMin = 900×6/60 + 800×6.9/60 = 182 ; dayMin = 2×720 ; noOrder = 2×180 ; stop = 0
+    const res = await sup.post('/api/v3/export/preview', {
+      ...base,
+      ds: 'line_day',
+      agg: 'day',
+      lines: 'l01',
+      columns: ['line', 'soPct', 'shPct', 'kiPct'],
+    });
+    expect(res.body.data.columns).toEqual(['Line', 'Sogo (%)', 'Shugyo (%)', 'Kikai (%)']);
+    expect(res.body.data.rows).toEqual([['L01', 12.6, 16.9, 16.9]]);
+  });
+
+  it('Sogo/Shugyo/Kikai (%) per lokasi dihitung dari basis gabungan (bukan rata-rata persen antar line)', async () => {
+    const { sup } = await setupCt();
+    // runMin: L01 182 + L02 (1000×6/60 = 100) = 282 ; dayMin = 3×720 = 2160 ; noOrder = 3×180 = 540
+    const res = await sup.post('/api/v3/export/preview', {
+      ...base,
+      ds: 'loc_day',
+      agg: 'day',
+      columns: ['tgl', 'lok', 'soPct', 'shPct', 'kiPct'],
+    });
+    expect(res.body.data.rows).toEqual([['2026-11-24', 'Hirose Internal', 13.1, 17.4, 17.4]]);
+  });
+
+  it('line_shift: Sogo/Shugyo/Kikai (%) per laporan shift', async () => {
+    const { sup } = await setupCt();
+    const res = await sup.post('/api/v3/export/preview', {
+      ...base,
+      ds: 'line_shift',
+      lines: 'l01',
+      columns: ['shift', 'soPct', 'shPct', 'kiPct'],
+    });
+    // Shift 1: 90/720, 90/540 ; Shift 2: 92/720, 92/540
+    expect(res.body.data.rows).toEqual([
+      ['Shift 1', 12.5, 16.7, 16.7],
+      ['Shift 2', 12.8, 17, 17],
+    ]);
+  });
+  it('/reporting/reports (dipakai Monitoring) membawa CT SWI & Actual per slot, per shift', async () => {
+    const { sup } = await setupCt();
+    const res = await sup.get('/api/v3/reporting/reports?start=2026-11-24&end=2026-11-24&line=L01');
+    expect(res.status).toBe(200);
+    const byShift = Object.fromEntries(res.body.data.map((r: { shift: number; items: unknown[] }) => [r.shift, r.items]));
+    expect(byShift[1]).toEqual([['PROD-A', 'CL-A', 'MO1', 900, 6, 6]]);
+    expect(byShift[2]).toEqual([['PROD-A', 'CL-A', 'MO2', 800, 6, 6.9]]);
+  });
+});

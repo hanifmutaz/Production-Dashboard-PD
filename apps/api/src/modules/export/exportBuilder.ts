@@ -1,5 +1,14 @@
 // Pembangun baris ekspor per dataset (port DS mockup) dari data nyata ReportingService/ExecutiveService.
-import { deviasi, EXPORT_DATASETS, parseShiftLabel, round1, type ExportDatasetKey } from '@v3/shared';
+import {
+  combineProduction,
+  deviasi,
+  EXPORT_DATASETS,
+  parseShiftLabel,
+  productionKpi,
+  round1,
+  summarizeCycleTime,
+  type ExportDatasetKey,
+} from '@v3/shared';
 import type { ExecutiveService } from '../executive/executiveService.js';
 import type { ReportingService } from '../reporting/reportingService.js';
 import type { Cell } from './exportService.js';
@@ -84,6 +93,7 @@ export async function buildExportRows(
       const tgl = (d: string | null): string => d ?? `${f.start} s/d ${f.end}`;
       if (f.ds === 'line_day') {
         for (const r of rows.filter((x) => match(x.line) && x.reports > 0)) {
+          const kpi = r.basis ? productionKpi(r.basis) : null;
           out.push({
             tgl: tgl(r.date),
             lok,
@@ -95,6 +105,9 @@ export async function buildExportRows(
             beki: r.bekidoritsu,
             so: r.sogo,
             sh: r.shugyo,
+            soPct: kpi ? round1(kpi.sogo) : null,
+            shPct: kpi ? round1(kpi.shugyo) : null,
+            kiPct: kpi ? round1(kpi.kikai) : null,
             rej: r.reject,
             ppm: r.reject_ppm,
             st: r.stoptime,
@@ -109,6 +122,8 @@ export async function buildExportRows(
           const pl = s((r) => r.plan);
           const ac = s((r) => r.actual);
           const rej = s((r) => r.reject);
+          // Rasio dihitung SETELAH basis digabung (bukan rata-rata persen antar line), sama seperti dashboard.
+          const kpi = productionKpi(combineProduction(day.flatMap((r) => (r.basis ? [r.basis] : []))));
           out.push({
             tgl: tgl(key || null),
             lok,
@@ -117,6 +132,9 @@ export async function buildExportRows(
             beki: pl > 0 ? round1((ac / pl) * 100) : null,
             so: s((r) => r.sogo),
             sh: s((r) => r.shugyo),
+            soPct: day.length ? round1(kpi.sogo) : null,
+            shPct: day.length ? round1(kpi.shugyo) : null,
+            kiPct: day.length ? round1(kpi.kikai) : null,
             rej,
             ppm: ac + rej > 0 ? Math.round((rej / (ac + rej)) * 1e6) : null,
             st: s((r) => r.stoptime),
@@ -145,16 +163,28 @@ export async function buildExportRows(
         if (!match(r.line) || !shiftMatches(r.shiftLabel, f.shift)) continue;
         const id = { tgl: r.tanggal, lok, line: r.line, shift: shiftName(r.shiftLabel) };
         if (f.ds === 'line_product') {
-          for (const [prod, cl, mo, qty] of r.items) out.push({ ...id, cl, prod, mo, qty });
+          // CT per produk (per slot) pada shift ini.
+          for (const [prod, cl, mo, qty, swi, act] of r.items) {
+            const ct = summarizeCycleTime([{ name: prod, qty, swi, actual: act }]);
+            out.push({ ...id, cl, prod, mo, qty, ctSwi: ct.swi, ctAct: ct.actual, ctGap: ct.gapPct });
+          }
         } else {
           const pl = r.plan;
           const ac = r.actual;
+          // CT per laporan shift (rata-rata berbobot qty bila ada >1 produk). Shift 1 dan 2 selalu baris terpisah.
+          const ct = summarizeCycleTime(r.items.map(([name, , , qty, swi, act]) => ({ name, qty, swi, actual: act })));
           out.push({
             ...id,
             pl,
             ac,
             dev: pl !== null && ac !== null ? deviasi(pl, ac) : null,
             beki: pl && ac !== null ? round1((ac / pl) * 100) : null,
+            soPct: r.sogo_pct === null ? null : round1(r.sogo_pct),
+            shPct: r.shugyo_pct === null ? null : round1(r.shugyo_pct),
+            kiPct: r.kikai_pct === null ? null : round1(r.kikai_pct),
+            ctSwi: ct.swi,
+            ctAct: ct.actual,
+            ctGap: ct.gapPct,
           });
         }
       }

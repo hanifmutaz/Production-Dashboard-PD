@@ -574,6 +574,8 @@ export class ReportingService {
     return rows.map((r, i) => {
       const p = parseShiftLabel(r.shift);
       const pct = [r.num.oee, r.num.availability, r.num.performance, r.num.quality];
+      // Sogo/Shugyo/Kikai (%) per laporan shift: rumus & basis sama dengan KPI dashboard (productionKpi).
+      const kpi = productionKpi(reportBasis(r));
       return {
         row: i + 1,
         line: r.line,
@@ -596,10 +598,14 @@ export class ReportingService {
         sogo: r.num.sogo,
         shugyo: r.num.shugyo,
         kikai: r.num.kikai,
+        sogo_pct: kpi.sogo,
+        shugyo_pct: kpi.shugyo,
+        kikai_pct: kpi.kikai,
         availability_loss: r.num.availability_loss,
         performance_loss: r.num.performance_loss,
         quality_loss: r.num.quality_loss,
-        items: r.products.filter((x) => x.cl_no).map((x) => [x.product_name, x.cl_no, x.mo_no, x.qty] as const),
+        // [nama produk, CL No, MO No, qty slot, CT SWI (detik), CT Actual (detik)]
+        items: r.products.filter((x) => x.cl_no).map((x) => [x.product_name, x.cl_no, x.mo_no, x.qty, x.swi, x.actual] as const),
       };
     });
   }

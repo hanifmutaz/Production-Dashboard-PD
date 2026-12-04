@@ -13,3 +13,4 @@ export * from './productionReport.js';
 export * from './targetImport.js';
 export * from './workProgress.js';
 export * from './noOutputReason.js';
+export * from './cycleTime.js';

@@ -31,7 +31,7 @@ export const EXPORT_DATASETS = {
   },
   loc_day: {
     t: 'Ringkasan per lokasi',
-    d: 'Output, bekidoritsu, sogo/shugyo, reject, stoptime, OEE per lokasi',
+    d: 'Output, bekidoritsu, sogo/shugyo/kikai, reject, stoptime, OEE per lokasi',
     agg: true,
     cols: [
       ['tgl', 'Tanggal', true],
@@ -41,6 +41,9 @@ export const EXPORT_DATASETS = {
       ['beki', 'Bekidoritsu (%)', true],
       ['so', 'Sogo (menit)', true],
       ['sh', 'Shugyo (menit)', true],
+      ['soPct', 'Sogo (%)', true],
+      ['shPct', 'Shugyo (%)', true],
+      ['kiPct', 'Kikai (%)', true],
       ['rej', 'Jumlah reject', true],
       ['ppm', 'Reject ppm', true],
       ['st', 'Total stoptime (menit)', true],
@@ -50,7 +53,7 @@ export const EXPORT_DATASETS = {
   },
   line_day: {
     t: 'Performa per line',
-    d: 'Plan, actual, deviasi, reject, stoptime per line',
+    d: 'Plan, actual, deviasi, sogo/shugyo/kikai, reject, stoptime per line',
     agg: true,
     cols: [
       ['tgl', 'Tanggal', true],
@@ -63,6 +66,9 @@ export const EXPORT_DATASETS = {
       ['beki', 'Bekidoritsu (%)', true],
       ['so', 'Sogo (menit)', false],
       ['sh', 'Shugyo (menit)', false],
+      ['soPct', 'Sogo (%)', true],
+      ['shPct', 'Shugyo (%)', true],
+      ['kiPct', 'Kikai (%)', true],
       ['rej', 'Reject', true],
       ['ppm', 'Reject ppm', false],
       ['st', 'Stoptime (menit)', true],
@@ -86,7 +92,7 @@ export const EXPORT_DATASETS = {
   },
   line_shift: {
     t: 'Output per shift',
-    d: 'Plan dan actual dari laporan shift',
+    d: 'Plan, actual, sogo/shugyo/kikai, dan cycle time (SWI vs actual) per laporan shift',
     cols: [
       ['tgl', 'Tanggal', true],
       ['lok', 'Lokasi', true],
@@ -96,11 +102,17 @@ export const EXPORT_DATASETS = {
       ['ac', 'Output actual', true],
       ['dev', 'Deviasi (Plan − Actual)', true],
       ['beki', 'Bekidoritsu (%)', true],
+      ['soPct', 'Sogo (%)', true],
+      ['shPct', 'Shugyo (%)', true],
+      ['kiPct', 'Kikai (%)', true],
+      ['ctSwi', 'CT SWI (detik)', true],
+      ['ctAct', 'CT Actual (detik)', true],
+      ['ctGap', 'Gap CT (%)', true],
     ],
   },
   line_product: {
     t: 'Output per produk',
-    d: 'Produk di laporan shift',
+    d: 'Produk di laporan shift beserta cycle time SWI dan actual per produk',
     cols: [
       ['tgl', 'Tanggal', true],
       ['lok', 'Lokasi', true],
@@ -110,6 +122,9 @@ export const EXPORT_DATASETS = {
       ['prod', 'Nama produk', true],
       ['mo', 'MO No', true],
       ['qty', 'Qty (pcs)', true],
+      ['ctSwi', 'CT SWI (detik)', true],
+      ['ctAct', 'CT Actual (detik)', true],
+      ['ctGap', 'Gap CT (%)', true],
     ],
   },
   stop: {

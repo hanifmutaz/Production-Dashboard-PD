@@ -7,6 +7,7 @@ import {
   needsNoOutputReason,
   noOutputReasonLabel,
   noOutputReasonPending,
+  summarizeCycleTime,
   workProgress,
   type LineDayMetrics,
   type NoOutputDay,
@@ -60,7 +61,8 @@ interface Report {
   readonly availability_loss: number | null;
   readonly performance_loss: number | null;
   readonly quality_loss: number | null;
-  readonly items: readonly (readonly [string | null, string | null, string | null, number | null])[];
+  /** [nama produk, CL No, MO No, qty slot, CT SWI (detik), CT Actual (detik)] */
+  readonly items: readonly (readonly [string | null, string | null, string | null, number | null, number | null, number | null])[];
 }
 interface StopEvent {
   readonly line: string;
@@ -1168,6 +1170,17 @@ function Detail({
     );
   const chosen = state.lossCategory;
   const matching = evs.filter((e) => !chosen || e.kategori === chosen);
+  // Cycle Time dihitung PER SHIFT (Shift 1 dan Shift 2 tidak pernah digabung); filter shift ikut berlaku lewat `selected`.
+  const ctShifts = [...new Set(selected.map((r) => r.shift ?? 0))]
+    .sort((a, b) => a - b)
+    .map((n) => ({
+      n,
+      ct: summarizeCycleTime(
+        selected
+          .filter((r) => (r.shift ?? 0) === n)
+          .flatMap((r) => r.items.map(([name, , , qty, swi, actual]) => ({ name, qty, swi, actual }))),
+      ),
+    }));
   const loss = (
     <section className="subpanel detail-table">
       <div className="subhead">
@@ -1208,6 +1221,44 @@ function Detail({
               </small>
             ) : null}
           </strong>
+        </div>
+        <div className="loss-ct" id="loss-ct" aria-label="Cycle Time per shift">
+          <b>
+            Cycle Time per Shift <small>SWI → Actual (detik)</small>
+          </b>
+          {ctShifts.length ? (
+            ctShifts.map(({ n, ct }) => {
+              const empty = ct.swi === null && ct.actual === null;
+              const detail = ct.slots
+                .map((x) => `${x.name ?? 'Produk'}: SWI ${fmt(x.swi)} → Actual ${fmt(x.actual)} detik (qty ${fmt(x.qty)})`)
+                .join('\n');
+              return (
+                <span
+                  className="ct-cell"
+                  data-shift={n}
+                  key={n}
+                  title={ct.slots.length > 1 ? `Rata-rata berbobot qty ${ct.slots.length} produk\n${detail}` : detail || undefined}
+                >
+                  <em>{n ? `Shift ${n}` : 'Shift —'}</em>
+                  {empty ? (
+                    <b>—</b>
+                  ) : (
+                    <>
+                      <b className={ct.slow ? 'neg' : 'pos'}>
+                        {fmt(ct.swi)} → {fmt(ct.actual)}
+                      </b>
+                      {ct.gapPct !== null ? <small className={ct.slow ? 'neg' : 'pos'}>{signed(ct.gapPct)}%</small> : null}
+                      {ct.slots.length > 1 ? <small>{ct.slots.length} produk</small> : null}
+                    </>
+                  )}
+                </span>
+              );
+            })
+          ) : (
+            <span className="ct-cell">
+              <b>—</b>
+            </span>
+          )}
         </div>
       </div>
       <div className="loss-layout">

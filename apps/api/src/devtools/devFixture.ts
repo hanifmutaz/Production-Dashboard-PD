@@ -38,7 +38,15 @@ export interface ReportSpec {
   readonly oee?: number | '';
   /** index fisik → [plan, actual]; actual null = belum diisi. */
   readonly hourly?: Readonly<Record<number, readonly [number | null, number | null]>>;
-  readonly products?: readonly { readonly cl: string; readonly name: string; readonly mo: string; readonly qty: number }[];
+  /** swi = CT standar (detik), actual = CT actual (detik) untuk slot produk tsb. */
+  readonly products?: readonly {
+    readonly cl: string;
+    readonly name: string;
+    readonly mo: string;
+    readonly qty: number;
+    readonly swi?: number;
+    readonly actual?: number;
+  }[];
   readonly rejects?: readonly {
     readonly slot: number;
     readonly name: string;
@@ -106,6 +114,8 @@ export function buildRow(rc: ReportColumns, spec: ReportSpec): FixtureRow {
     row[slot.product_name] = p.name;
     row[slot.mo_no] = p.mo;
     row[slot.qty] = p.qty;
+    row[slot.swi] = p.swi ?? null;
+    row[slot.actual] = p.actual ?? null;
   });
   for (const r of spec.rejects ?? []) {
     const slot = rc.REJECT_PAIRS[r.slot];
@@ -159,7 +169,17 @@ export function standardScenario(year: number, month: number, days: number): Rep
           jamEfektif: 480 - ((d + s) % 4) * 15,
           oee: 70 + ((d * 3 + s) % 25),
           hourly,
-          products: [{ cl: `CL-${li}${s}`, name: `PRODUK-DEV-${li + 1}`, mo: `MO-${d}${s}`, qty: plan }],
+          // CT standar 6 + 0,5×li detik; Shift 2 sengaja lebih lambat dari Shift 1 (contoh kasus beda antar shift).
+          products: [
+            {
+              cl: `CL-${li}${s}`,
+              name: `PRODUK-DEV-${li + 1}`,
+              mo: `MO-${d}${s}`,
+              qty: plan,
+              swi: 6 + li * 0.5,
+              actual: 6 + li * 0.5 + (s === 1 ? ((d % 3) - 1) * 0.1 : 0.4 + (d % 4) * 0.2),
+            },
+          ],
           rejects: [{ slot: 0, name: 'Burr', qty: (d % 4) + 1, kategori: 'Machine', masalah: 'Setting die', minute: 10 }],
           stoptime4m: { machine: 10, man: 5, material: 0, method: 2, other: 1 },
         });
