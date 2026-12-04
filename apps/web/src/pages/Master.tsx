@@ -1,3 +1,4 @@
+import { KpiLabel, Skeleton, EmptyState, displayOneDecimal } from '../components/DashboardUI';
 import { productionKpi } from '@v3/shared';
 // Port masterView/masterTrend/masterLineTable mockup → data API (summary, trend, line-metrics).
 import { useState, type ReactNode } from 'react';
@@ -46,7 +47,7 @@ function Stat({
 }) {
   const inner = (
     <>
-      <span className="kl">{label}</span>
+      <span className="kl"><KpiLabel label={label} /></span>
       <strong className="metric-inline">
         <span>{value}</span>
         {unit ? (
@@ -185,7 +186,7 @@ function LineTable({
             <tr>
               {['Line', 'Status', 'Output plan', 'Output actual', '% Bekidoritsu', 'Shugyo', 'Sogo', 'OEE', 'Reject', 'Total stoptime'].map(
                 (h) => (
-                  <th key={h}>{h}</th>
+                  <th key={h}><KpiLabel label={h} /></th>
                 ),
               )}
             </tr>
@@ -202,9 +203,9 @@ function LineTable({
                   <td>{x.run ? <Chp t="Running" tone="ok" /> : <Chp t="Tidak Running" tone="bad" />}</td>
                   <td>{fmt(x.plan)}</td>
                   <td>{fmt(x.actual)}</td>
-                  <td className={band(x.b)}>{x.b !== null ? `${P(x.b)}%` : '—'}</td>
-                  <td>{x.reports && x.basis ? `${P(productionKpi(x.basis).shugyo)}%` : '—'}</td>
-                  <td>{x.reports && x.basis ? `${P(productionKpi(x.basis).sogo)}%` : '—'}</td>
+                  <td className={band(x.b)}>{x.b !== null ? `${displayOneDecimal(x.b)}%` : '—'}</td>
+                  <td>{x.reports && x.basis ? `${displayOneDecimal(productionKpi(x.basis).shugyo)}%` : '—'}</td>
+                  <td>{x.reports && x.basis ? `${displayOneDecimal(productionKpi(x.basis).sogo)}%` : '—'}</td>
                   <td>
                     <AchievementValue value={x.oee} metric="oee" />
                   </td>
@@ -215,7 +216,7 @@ function LineTable({
             ) : (
               <tr>
                 <td colSpan={10} style={{ textAlign: 'center', color: 'var(--dim)' }}>
-                  Tidak ada line yang cocok
+                  <EmptyState title="Tidak ada line yang cocok" description="Coba ubah pencarian atau filter status." />
                 </td>
               </tr>
             )}
@@ -347,6 +348,7 @@ export function Master({ site }: { readonly site: string }) {
           </a>
         </PageLead>
         <LocTabs current={site} prefix="master-" counts={counts} />
+        {(monthSum.loading || metrics.loading) && !monthSum.data ? <Skeleton rows={4} label="Memuat metrik produksi…" /> : null}
         <section className="card master-monthly">
           <div className="master-frame-head">
             <h2>KPI Bulanan</h2>

@@ -1,3 +1,4 @@
+import { Skeleton, EmptyState } from '../components/DashboardUI';
 // Port V.lines mockup → GET /api/v3/lines.
 import { PageLead, Soon } from '../components/common';
 import { Icon } from '../lib/icons';
@@ -27,9 +28,10 @@ export function Lines() {
           </a>
         ) : null}
       </PageLead>
+      {lines.loading && !lines.data ? <Skeleton rows={5} label="Memuat daftar line…" /> : null}
       {lines.error ? <Soon>{lines.error}</Soon> : null}
       {lines.data && lines.data.length === 0 ? (
-        <Soon>Belum ada line terdaftar. Admin dapat menambah line di Settings → Master Produksi → Line.</Soon>
+        <EmptyState title="Belum ada line terdaftar" description="Admin dapat menambah line di Settings → Master Produksi → Line." />
       ) : null}
       <div className="lg">
         {(lines.data ?? []).map((l) => (

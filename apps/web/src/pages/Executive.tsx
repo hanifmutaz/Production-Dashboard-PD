@@ -1,3 +1,4 @@
+import { Skeleton } from '../components/DashboardUI';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../lib/api';
 import { AchievementCaption, AchievementLegend, achievementBand, achievementLabel } from '../lib/achievement';
@@ -223,6 +224,7 @@ export function Executive() {
       <div className="page">
         <div className="exec-board">
           {head}
+          {!error ? <Skeleton rows={5} label="Memuat ringkasan eksekutif…" /> : null}
           <section className="exec-empty" aria-labelledby="exec-empty-title">
             <h2 id="exec-empty-title">{error ? 'Data tidak dapat dimuat' : 'Memuat data…'}</h2>
             {error ? (

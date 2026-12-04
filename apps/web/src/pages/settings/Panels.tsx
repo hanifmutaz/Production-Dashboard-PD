@@ -1,3 +1,4 @@
+import { ConfirmDialog, Toast } from '../../components/DashboardUI';
 // Panel Settings yang memakai API asli (bukan penyimpanan settings generik).
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../lib/api';
@@ -79,7 +80,7 @@ export function LinesPanel({ lookups, onChange }: { readonly lookups: Lookups; r
   );
   return (
     <>
-      <Feedback msg={msg[0]} error={msg[1]} />
+      <Toast message={msg[0]} error={msg[1]} onClose={() => setMsg(['',false])} />
       {editing ? (
         <Editor
           section="lines"
@@ -584,7 +585,7 @@ export function RegistrationsPanel({ onChange }: { readonly onChange?: () => voi
 
   return (
     <>
-      <Feedback msg={msg[0]} error={msg[1]} />
+      <Toast message={msg[0]} error={msg[1]} onClose={() => setMsg(['',false])} />
       {regs.error ? <Feedback msg={regs.error} error /> : null}
       {!regs.loading && !regs.error && rows.length === 0 ? (
         <section className="settings-card">
@@ -680,7 +681,7 @@ export function UsersPanel() {
   );
   return (
     <>
-      <Feedback msg={msg[0]} error={msg[1]} />
+      <Toast message={msg[0]} error={msg[1]} onClose={() => setMsg(['',false])} />
       {editing ? (
         <Editor
           section="users"
@@ -880,6 +881,7 @@ export function RolesPanel() {
   );
   const [edit, setEdit] = useState<RoleRec | null>(null);
   const [msg, setMsg] = useState<[string, boolean]>(['', false]);
+  const [roleToDelete, setRoleToDelete] = useState<{code:string;name:string}|null>(null);
   const [revision, setRevision] = useState(0);
   const groups: [string, readonly (readonly [string, string])[]][] = [
     ['Dashboard', MENU_OPTIONS.slice(0, 3)],
@@ -929,7 +931,7 @@ export function RolesPanel() {
   const roleLog = (audit.data ?? []).filter((a) => a.action.startsWith('role.') || a.action.startsWith('device.'));
   return (
     <>
-      <Feedback msg={msg[0]} error={msg[1]} />
+      <Toast message={msg[0]} error={msg[1]} onClose={() => setMsg(['',false])} />
       <div className="velvet-role-layout">
         <aside className="velvet-role-list">
           <h2>Roles &amp; Permissions</h2>
@@ -954,13 +956,7 @@ export function RolesPanel() {
                     className="btn"
                     type="button"
                     data-role-delete={r.code}
-                    onClick={() => {
-                      if (!window.confirm(`Hapus role "${r.name}"? Pengguna yang memakai role ini dapat kehilangan akses. Tindakan ini tidak bisa dibatalkan.`)) return;
-                      void api
-                        .del(`/api/v3/access/roles/${r.code}`)
-                        .then(() => (setMsg([`Role ${r.name} dihapus.`, false]), roles.reload(), audit.reload()))
-                        .catch((err: unknown) => setMsg([errText(err), true]));
-                    }}
+                    onClick={() => setRoleToDelete({code:r.code,name:r.name})}
                   >
                     Hapus
                   </button>
@@ -1039,6 +1035,7 @@ export function RolesPanel() {
           )}
         </section>
       )}
+      <ConfirmDialog open={!!roleToDelete} title="Hapus role?" description={`Role ${roleToDelete?.name ?? ''} akan dihapus. Pengguna yang memakai role tersebut mungkin kehilangan akses.`} onCancel={() => setRoleToDelete(null)} onConfirm={() => { const role=roleToDelete; setRoleToDelete(null); if(!role)return; void api.del(`/api/v3/access/roles/${encodeURIComponent(role.code)}`).then(() => {setMsg([`Role ${role.name} dihapus.`,false]);roles.reload();audit.reload();}).catch((err:unknown)=>setMsg([errText(err),true])); }} />
     </>
   );
 }
@@ -1073,6 +1070,7 @@ export function DevicesPanel({ lines }: { readonly lines: readonly string[] }) {
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [msg, setMsg] = useState<[string, boolean]>(['', false]);
   const [revoking, setRevoking] = useState<number | null>(null);
+  const [deviceToRevoke, setDeviceToRevoke] = useState<Devices['devices'][number] | null>(null);
   const revoked = (dev.data?.devices ?? []).filter((d) => d.revoked_at);
   const stamp = (value: string) => new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
   const screenLabel = (d: { screen: DeviceScreen; line_code: string | null }) =>
@@ -1105,7 +1103,7 @@ export function DevicesPanel({ lines }: { readonly lines: readonly string[] }) {
   };
   return (
     <>
-      <Feedback msg={msg[0]} error={msg[1]} />
+      <Toast message={msg[0]} error={msg[1]} onClose={() => setMsg(['',false])} />
       <section className="card">
         <h2>{global ? 'Daftarkan iPad atau TV Departemen' : 'Daftarkan iPad'}</h2>
         <p className="sb">Masukkan kode sekali pakai di layar login perangkat melalui tombol Hubungkan perangkat.</p>
@@ -1195,7 +1193,7 @@ export function DevicesPanel({ lines }: { readonly lines: readonly string[] }) {
                             type="button"
                             data-device-revoke={d.id}
                             disabled={revoking !== null || dev.loading}
-                            onClick={() => void revoke(d)}
+                            onClick={() => setDeviceToRevoke(d)}
                           >
                             Cabut akses
                           </button>
@@ -1249,6 +1247,7 @@ export function DevicesPanel({ lines }: { readonly lines: readonly string[] }) {
           </>
         )}
       </section>
+      <ConfirmDialog open={!!deviceToRevoke} title="Cabut akses perangkat?" description={`Akses ${deviceToRevoke?.name ?? ''} akan dicabut. Perangkat perlu dihubungkan ulang untuk digunakan kembali.`} confirmLabel="Cabut akses" onCancel={() => setDeviceToRevoke(null)} onConfirm={() => { const device=deviceToRevoke; setDeviceToRevoke(null); if(device) void revoke(device); }} />
     </>
   );
 }
@@ -1305,7 +1304,7 @@ export function AuditPanel() {
   };
   return (
     <>
-      <Feedback msg={msg[0]} error={msg[1]} />
+      <Toast message={msg[0]} error={msg[1]} onClose={() => setMsg(['',false])} />
       {can('config.edit') && (
         <section className="settings-card">
           <header>

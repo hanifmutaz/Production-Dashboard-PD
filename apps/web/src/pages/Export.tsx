@@ -1,3 +1,4 @@
+import { displayOneDecimal, Skeleton, EmptyState, KpiLabel } from '../components/DashboardUI';
 // Port exportView/exportBuilder/exPreview mockup. Data & file dibuat di server (/api/v3/export).
 import { useEffect, useState } from 'react';
 import {
@@ -502,7 +503,8 @@ export function Export() {
                 <dt>File</dt>
                 <dd>{fileName}</dd>
               </dl>
-              {preview && preview.rows.length ? (
+              {previewLoading ? <Skeleton rows={4} label="Memperbarui pratinjau export…" /> : null}
+              {!previewLoading && preview && preview.rows.length ? (
                 <>
                   <div className="pvt" role="region" aria-label="Baris pratinjau" tabIndex={0}>
                     <table>
@@ -510,7 +512,7 @@ export function Export() {
                         <tr>
                           {preview.columns.map((c) => (
                             <th scope="col" key={c}>
-                              {c}
+                              <KpiLabel label={c} />
                             </th>
                           ))}
                         </tr>
@@ -519,7 +521,7 @@ export function Export() {
                         {preview.rows.map((r, i) => (
                           <tr key={i}>
                             {r.map((v, j) => (
-                              <td key={j}>{v === null ? '—' : String(v)}</td>
+                              <td key={j}>{displayOneDecimal(v)}</td>
                             ))}
                           </tr>
                         ))}
@@ -531,13 +533,14 @@ export function Export() {
                   </p>
                 </>
               ) : null}
+              {!previewLoading && preview && !preview.rows.length ? <EmptyState title="Pratinjau kosong" description="Tidak ada baris untuk kombinasi filter ini." /> : null}
               <div className="export-actions">
                 {preview && preview.total > 8 ? (
                   <button className="btn" type="button" data-xpreview onClick={() => setLimit(limit > 8 ? 8 : 40)}>
                     {limit > 8 ? 'Tampilkan 8 baris' : 'Tampilkan hingga 40 baris'}
                   </button>
                 ) : null}
-                <button className="btn pri" type="button" data-xdl="1" disabled={!preview?.total || busy || previewLoading} onClick={() => void download()}>
+                <button className="btn pri" type="button" data-xdl="1" disabled={!preview?.total || busy} onClick={() => void download()}>
                   <Icon name="dl" size={16} />
                   {busy ? ' Menyiapkan file…' : ` Unduh ${downloadType}`}
                 </button>
