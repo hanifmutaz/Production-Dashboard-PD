@@ -18,7 +18,7 @@ function visibleSettings(rows: Record<string, unknown>[], locations: readonly st
   return rows.flatMap((row) => {
     const key = String(row['key']);
     if (key.startsWith('shift.')) return locations.includes(key.slice(6)) ? [row] : [];
-    if (key === 'config.kpi' || key === 'line_status') return [row];
+    if (key === 'config.kpi' || key === 'line_status' || key === 'config.no_output_reasons') return [row];
     const value = z.record(z.string(), z.unknown()).safeParse(row['value']);
     if (!value.success) return [];
     if (key === 'config.general') return [{ ...row, value: { name: value.data['name'], department: value.data['department'] } }];
@@ -52,7 +52,7 @@ export function settingsRoutes(pool: DbPool, svc: SettingsService): Router {
       const includeMachines = screen !== 'hub' && screen !== 'executive';
       const { rows } = await pool.query(
         `SELECT key, value, version, updated_at FROM settings
-         WHERE key IN ('config.general', 'config.display', 'config.kpi', 'config.alerts')
+         WHERE key IN ('config.general', 'config.display', 'config.kpi', 'config.alerts', 'config.no_output_reasons')
             OR (key = 'config.machines' AND $1::boolean)
          ORDER BY key`,
         [includeMachines],

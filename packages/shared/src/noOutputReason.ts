@@ -1,29 +1,65 @@
 // Keterangan manual "kenapa line tidak jalan": line punya target hari itu tetapi tidak ada output sama sekali.
 // Aturan wajib-isi dipakai bersama oleh web (penanda sel) dan API (validasi) agar tidak menyimpang.
 
-export const NO_OUTPUT_REASONS = [
-  { code: 'no_order', label: 'Tidak ada order / planning' },
-  { code: 'maintenance', label: 'Maintenance / mesin rusak' },
-  { code: 'changeover', label: 'Ganti model / setup' },
-  { code: 'material', label: 'Material belum datang' },
-  { code: 'manpower', label: 'Kekurangan manpower' },
-  { code: 'management_stop', label: 'Line sengaja distop (keputusan manajemen)' },
-  { code: 'other', label: 'Lainnya' },
-] as const;
-
-export type NoOutputReasonCode = (typeof NO_OUTPUT_REASONS)[number]['code'];
-
-export const NO_OUTPUT_REASON_CODES = NO_OUTPUT_REASONS.map((r) => r.code) as [NoOutputReasonCode, ...NoOutputReasonCode[]];
-export const NO_OUTPUT_NOTE_MAX = 130;
-
-export function noOutputReasonLabel(code: string): string {
-  return NO_OUTPUT_REASONS.find((r) => r.code === code)?.label ?? code;
+/** Satu pilihan alasan. `code` = id baris di Settings → Downtime & Defect → Alasan line tidak jalan (tersimpan di catatan). */
+export interface NoOutputReasonOption {
+  readonly code: string;
+  readonly label: string;
+  /** true = catatan wajib diisi bila alasan ini dipilih (default: hanya "Lainnya"). */
+  readonly requireNote: boolean;
+  /** false = tidak muncul di pilihan baru; catatan lama tetap terbaca lewat labelnya. */
+  readonly active: boolean;
 }
 
-/** Pesan galat bila kombinasi alasan + catatan tidak valid; null bila valid. 'Lainnya' wajib dengan catatan. */
-export function noOutputReasonError(code: string, note: string): string | null {
-  if (!NO_OUTPUT_REASONS.some((r) => r.code === code)) return 'Alasan tidak dikenal.';
-  if (code === 'other' && note.trim() === '') return 'Pilihan "Lainnya" wajib disertai catatan.';
+/** Daftar bawaan; dipakai selama Settings belum pernah disimpan. Kode sengaja sama dengan catatan yang sudah ada. */
+export const DEFAULT_NO_OUTPUT_REASONS: readonly NoOutputReasonOption[] = [
+  { code: 'no_order', label: 'Tidak ada order / planning', requireNote: false, active: true },
+  { code: 'maintenance', label: 'Maintenance / mesin rusak', requireNote: false, active: true },
+  { code: 'changeover', label: 'Ganti model / setup', requireNote: false, active: true },
+  { code: 'material', label: 'Material belum datang', requireNote: false, active: true },
+  { code: 'manpower', label: 'Kekurangan manpower', requireNote: false, active: true },
+  { code: 'management_stop', label: 'Line sengaja distop (keputusan manajemen)', requireNote: false, active: true },
+  { code: 'other', label: 'Lainnya', requireNote: true, active: true },
+];
+
+export const NO_OUTPUT_REASONS = DEFAULT_NO_OUTPUT_REASONS;
+export const NO_OUTPUT_NOTE_MAX = 130;
+
+/**
+ * Daftar alasan efektif dari `rows` di setting `config.noOutputReasons`.
+ * Baris rusak dilewati; bila tidak ada baris yang valid (belum pernah disimpan) → daftar bawaan.
+ */
+export function resolveNoOutputReasons(rows: unknown): readonly NoOutputReasonOption[] {
+  if (!Array.isArray(rows)) return DEFAULT_NO_OUTPUT_REASONS;
+  const seen = new Set<string>();
+  const out: NoOutputReasonOption[] = [];
+  for (const r of rows as unknown[]) {
+    if (typeof r !== 'object' || r === null) continue;
+    const row = r as Record<string, unknown>;
+    const code = typeof row['id'] === 'string' ? row['id'] : '';
+    const label = typeof row['name'] === 'string' ? row['name'].trim() : '';
+    if (!code || !label || seen.has(code)) continue;
+    seen.add(code);
+    out.push({ code, label, requireNote: row['requireNote'] === true, active: row['active'] !== false });
+  }
+  return out.length ? out : DEFAULT_NO_OUTPUT_REASONS;
+}
+
+/** Label dari kode. Alasan yang sudah dinonaktifkan tetap punya label; kode yang sudah dihapus dikembalikan apa adanya. */
+export function noOutputReasonLabel(code: string, options: readonly NoOutputReasonOption[] = DEFAULT_NO_OUTPUT_REASONS): string {
+  return options.find((r) => r.code === code)?.label ?? code;
+}
+
+/** Pesan galat bila kombinasi alasan + catatan tidak valid; null bila valid. Hanya alasan aktif yang boleh disimpan. */
+export function noOutputReasonError(
+  code: string,
+  note: string,
+  options: readonly NoOutputReasonOption[] = DEFAULT_NO_OUTPUT_REASONS,
+): string | null {
+  const opt = options.find((r) => r.code === code);
+  if (!opt) return 'Alasan tidak dikenal.';
+  if (!opt.active) return 'Alasan ini sudah dinonaktifkan. Pilih alasan lain.';
+  if (opt.requireNote && note.trim() === '') return `Pilihan "${opt.label}" wajib disertai catatan.`;
   return null;
 }
 

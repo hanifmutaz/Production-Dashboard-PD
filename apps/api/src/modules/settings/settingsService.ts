@@ -1,5 +1,13 @@
 // Settings yang dipakai logika (OQ-011, OQ-012, OQ-017). Nilai tidak valid/hilang → default (tidak crash).
-import { defaultLineStatusSettings, RUNNING_FIELDS, type LineStatusSettings, type ShiftScheme, type Tempat } from '@v3/shared';
+import {
+  defaultLineStatusSettings,
+  resolveNoOutputReasons,
+  RUNNING_FIELDS,
+  type LineStatusSettings,
+  type NoOutputReasonOption,
+  type ShiftScheme,
+  type Tempat,
+} from '@v3/shared';
 import { z } from 'zod';
 import type { Queryable } from '../../db/pool.js';
 import { tempat } from '../../http/schemas.js';
@@ -62,6 +70,27 @@ const rowsSchema = z
   })
   .strict();
 
+/** Alasan "line tidak jalan" (Settings → Downtime & Defect). id = kode yang tersimpan di catatan, jadi tidak boleh berganti. */
+export const noOutputReasonsSchema = z
+  .object({
+    rows: z
+      .array(
+        z
+          .object({
+            id: z.string().regex(/^[A-Za-z0-9_-]{1,70}$/),
+            name: z.string().trim().min(1).max(130),
+            requireNote: z.boolean(),
+            active: z.boolean(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(30),
+  })
+  .strict()
+  .refine((v) => new Set(v.rows.map((r) => r.id)).size === v.rows.length, 'Kode alasan tidak boleh kembar.')
+  .refine((v) => v.rows.some((r) => r.active), 'Minimal satu alasan harus aktif.');
+
 /** Kunci settings dengan skema ketat. Kunci lain disimpan bebas (maks 64 KB). */
 const hour = z.number().int().min(0).max(23);
 const siteShift = z
@@ -98,8 +127,24 @@ export const STRICT_SETTINGS: Readonly<Record<string, z.ZodType>> = {
   'config.causes': rowsSchema,
   'config.defects': rowsSchema,
   'config.alerts': rowsSchema,
+  'config.no_output_reasons': noOutputReasonsSchema,
   'sync.control': syncControlSchema,
 };
+
+/** Daftar alasan efektif (nilai tersimpan, atau bawaan bila belum pernah disimpan / tidak valid). */
+export async function loadNoOutputReasons(db: Queryable): Promise<readonly NoOutputReasonOption[]> {
+  const { rows } = await db.query(`SELECT value FROM settings WHERE key = 'config.no_output_reasons'`);
+  let v: unknown = rows[0]?.['value'];
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v) as unknown;
+    } catch {
+      v = undefined;
+    }
+  }
+  const parsed = noOutputReasonsSchema.safeParse(v);
+  return resolveNoOutputReasons(parsed.success ? parsed.data.rows : undefined);
+}
 
 export interface LineDiscoverySettings {
   readonly shift_scheme: ShiftScheme;

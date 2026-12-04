@@ -2,7 +2,7 @@
 // Baca: dashboard.view (semua yang melihat dashboard boleh tahu alasannya). Tulis/hapus: dashboard.investigate
 // (supervisor/admin) dan hanya untuk line di lokasi dalam cakupan akunnya.
 import { Router } from 'express';
-import { NO_OUTPUT_NOTE_MAX, NO_OUTPUT_REASON_CODES, noOutputReasonError } from '@v3/shared';
+import { NO_OUTPUT_NOTE_MAX, noOutputReasonError } from '@v3/shared';
 import { z } from 'zod';
 import { canSeeLocation, requirePermission } from '../../http/auth.js';
 import { badRequest, forbidden, notFound, parseInput } from '../../http/errors.js';
@@ -10,6 +10,7 @@ import { isoDate, lineCode, rangeQuery, versionField } from '../../http/schemas.
 import { withTransaction, type DbPool } from '../../db/pool.js';
 import { saveVersioned } from '../../db/optimistic.js';
 import { recordAudit } from '../audit/auditService.js';
+import { loadNoOutputReasons } from '../settings/settingsService.js';
 
 const WIB_OFFSET_MS = 7 * 3600000;
 
@@ -64,13 +65,13 @@ export function lineNotesRoutes(pool: DbPool, clock: () => number): Router {
         z.object({
           line_code: lineCode,
           day: isoDate,
-          reason: z.enum(NO_OUTPUT_REASON_CODES),
+          reason: z.string().trim().min(1).max(70),
           note: z.string().trim().max(NO_OUTPUT_NOTE_MAX).default(''),
           version: versionField,
         }),
         req.body,
       );
-      const invalid = noOutputReasonError(b.reason, b.note);
+      const invalid = noOutputReasonError(b.reason, b.note, await loadNoOutputReasons(pool));
       if (invalid) throw badRequest(invalid);
       if (b.day > todayWib()) throw badRequest('Alasan hanya bisa diisi untuk hari ini atau tanggal yang sudah lewat.');
       const userId = req.principal?.id ?? null;

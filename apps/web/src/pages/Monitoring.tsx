@@ -7,6 +7,7 @@ import {
   needsNoOutputReason,
   noOutputReasonLabel,
   noOutputReasonPending,
+  resolveNoOutputReasons,
   summarizeCycleTime,
   workProgress,
   type LineDayMetrics,
@@ -184,6 +185,8 @@ export function Monitoring({ site }: { readonly site: string }) {
   const notes = useApi<LineNote[]>(today ? `/api/v3/line-notes?start=${month}-01&end=${monthEnd}` : null);
   const noteMap = new Map((notes.data ?? []).map((n) => [`${n.line_code}|${n.day}`, n]));
   const calRef = useRef<HTMLDialogElement>(null);
+  // Daftar alasan dari Settings → Downtime & Defect → Alasan line tidak jalan (bawaan bila belum disimpan).
+  const reasons = resolveNoOutputReasons((raw.get('config.no_output_reasons')?.value as { rows?: unknown } | undefined)?.rows);
   const reasonDlg = useRef<HTMLDialogElement>(null);
   const [reasonTarget, setReasonTarget] = useState<{ line: string; day: number } | null>(null);
   const [tip, setTip] = useState<CellTip | null>(null);
@@ -364,7 +367,7 @@ export function Monitoring({ site }: { readonly site: string }) {
       x: Math.max(half, Math.min(host.width - half, box.left - host.left + box.width / 2)),
       y: box.top < 150 ? box.bottom - host.top : box.top - host.top,
       below: box.top < 150,
-      title: n ? noOutputReasonLabel(n.reason) : 'Alasan belum diisi',
+      title: n ? noOutputReasonLabel(n.reason, reasons) : 'Alasan belum diisi',
       body: n?.note ?? '',
       foot: n
         ? `${n.updated_by ? `Diisi oleh ${n.updated_by} · ` : ''}${canEditRow(r) ? 'klik untuk ubah' : 'klik untuk lihat'}`
@@ -390,7 +393,7 @@ export function Monitoring({ site }: { readonly site: string }) {
           <p>
             {selNote ? (
               <>
-                <b>{noOutputReasonLabel(selNote.reason)}</b>
+                <b>{noOutputReasonLabel(selNote.reason, reasons)}</b>
                 {selNote.note ? ` — ${selNote.note}` : ''}
               </>
             ) : (
@@ -735,7 +738,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                             const cellNote = noteOf(r, d);
                             const cellPending = pendingOf(r, d);
                             const reasonText = cellNote
-                              ? `${noOutputReasonLabel(cellNote.reason)}${cellNote.note ? ` — ${cellNote.note}` : ''}`
+                              ? `${noOutputReasonLabel(cellNote.reason, reasons)}${cellNote.note ? ` — ${cellNote.note}` : ''}`
                               : undefined;
                             return (
                               <td key={d} className={i === 0 ? 'group-divider' : ''}>
@@ -885,6 +888,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                 day={dlgInfo.day}
                 dayLabel={dlgLabel}
                 existing={dlgNote ?? null}
+                reasons={reasons}
                 canEdit={canEditRow(dlgRow)}
                 pending={noOutputReasonPending(dlgInfo, dlgNote !== undefined)}
                 needed={needsNoOutputReason(dlgInfo)}
@@ -1157,7 +1161,14 @@ function Detail({
   const topCount = Math.max(0, ...totals.map((t) => t.count ?? 0));
   const leaders = topCount ? totals.filter((t) => t.count === topCount).map((t) => t.name) : [];
   const metric = evs.length && state.lossMetric === 'count' ? 'count' : 'minutes';
-  const lmax = Math.max(1, ...totals.map((t) => (metric === 'count' ? (t.count ?? 0) : (t.minutes ?? 0))));
+  const lvalue = (t: { readonly minutes: number | null; readonly count: number | null }): number =>
+    metric === 'count' ? (t.count ?? 0) : (t.minutes ?? 0);
+  const lmax = Math.max(1, ...totals.map(lvalue));
+  const ltotal = totals.reduce((a, t) => a + lvalue(t), 0);
+  // Urut dari yang terbesar menurut metrik terpilih (seri tetap berurutan seperti LOSS_CATS) agar penyebab utama langsung terlihat.
+  const ranked = [...totals].sort((a, b) => lvalue(b) - lvalue(a));
+  const sumMinutes = sumOf(selected, (r) => r.categories.reduce<number>((a, c) => a + (c ?? 0), 0));
+  const countTotal = selected.length ? evs.length : null;
   const duration = (v: number | null, small = false): ReactNode =>
     v === null ? (
       '—'
@@ -1200,7 +1211,7 @@ function Detail({
             ['Performance Loss', 'performance_loss'],
           ] as const
         ).map(([label, key]) => (
-          <div key={key}>
+          <div key={key} data-loss={key.replace('_loss', '')}>
             {label}
             <strong className="metric-inline">
               {duration(
@@ -1210,7 +1221,7 @@ function Detail({
             </strong>
           </div>
         ))}
-        <div className="loss-top">
+        <div className="loss-top" data-loss="top">
           Kategori terbanyak
           <strong>
             {leaders.join(', ') || '—'}
@@ -1292,7 +1303,7 @@ function Detail({
               </tr>
             </thead>
             <tbody>
-              {totals.map(({ name, minutes, count }) => {
+              {ranked.map(({ name, minutes, count }) => {
                 const v = metric === 'count' ? (count ?? 0) : (minutes ?? 0);
                 return (
                   <tr key={name}>
@@ -1304,7 +1315,11 @@ function Detail({
                         aria-pressed={chosen === name}
                         onClick={() => set({ lossCategory: chosen === name ? '' : name })}
                       >
-                        {name}
+                        <span className="loss-name">
+                          <i className="cat-dot" data-cat={name} aria-hidden="true"></i>
+                          {name}
+                          <small>{ltotal > 0 ? `${Math.round((v / ltotal) * 100)}%` : '—'}</small>
+                        </span>
                         <span className="loss-track" aria-hidden="true">
                           <i style={{ width: `${Math.max(0, (v / lmax) * 100)}%` }}></i>
                         </span>
@@ -1316,6 +1331,13 @@ function Detail({
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td className="num">{countTotal === null ? '—' : `${fmt(countTotal)}×`}</td>
+                <td className="num">{duration(sumMinutes)}</td>
+              </tr>
+            </tfoot>
           </table>
         </div>
         <div className="loss-panel loss-events">
@@ -1342,12 +1364,36 @@ function Detail({
                   {matching.map((e, i) => (
                     <tr key={i}>
                       <td>{e.shift ? e.shift.replace(/\s*\(.*\)/, '') : '—'}</td>
-                      {!chosen ? <td>{e.kategori ?? '—'}</td> : null}
-                      <td>{e.masalah ?? '—'}</td>
-                      <td className="num">{duration(e.minute)}</td>
+                      {!chosen ? (
+                        <td>
+                          <span className="cat-chip">
+                            <i className="cat-dot" data-cat={e.kategori ?? ''} aria-hidden="true"></i>
+                            {e.kategori ?? '—'}
+                          </span>
+                        </td>
+                      ) : null}
+                      <td className="loss-issue">{e.masalah ?? '—'}</td>
+                      <td className="num loss-dur">
+                        {duration(e.minute)}
+                        <span className="loss-mini" aria-hidden="true">
+                          <i
+                            style={{
+                              width: `${Math.max(0, ((e.minute ?? 0) / Math.max(1, ...matching.map((m) => m.minute ?? 0))) * 100)}%`,
+                            }}
+                          ></i>
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" colSpan={chosen ? 2 : 3}>
+                      Total {fmt(matching.length)} kejadian
+                    </th>
+                    <td className="num">{duration(matching.reduce<number>((a, e) => a + (e.minute ?? 0), 0))}</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           ) : (

@@ -1,7 +1,7 @@
 // Isi popup "Kenapa tidak jalan?" (Monitoring): alasan manual untuk line yang punya target tetapi tidak ada output
 // pada tanggal terpilih. Dirender di dalam <dialog> di shadow root Monitoring (CSS: monitoring-template.css).
 import { useState } from 'react';
-import { NO_OUTPUT_NOTE_MAX, NO_OUTPUT_REASONS, noOutputReasonError, noOutputReasonLabel } from '@v3/shared';
+import { NO_OUTPUT_NOTE_MAX, noOutputReasonError, noOutputReasonLabel, type NoOutputReasonOption } from '@v3/shared';
 import { api, ApiError } from '../lib/api';
 
 export interface LineNote {
@@ -19,6 +19,8 @@ interface Props {
   readonly day: string;
   readonly dayLabel: string;
   readonly existing: LineNote | null;
+  /** Daftar alasan dari Settings (aktif dan nonaktif; yang nonaktif hanya ditampilkan bila sedang terpilih). */
+  readonly reasons: readonly NoOutputReasonOption[];
   readonly canEdit: boolean;
   /** Hari sudah lewat dan belum ada alasan. */
   readonly pending: boolean;
@@ -31,13 +33,14 @@ interface Props {
 }
 
 /** Beri `key` = line|day dari parent agar draft ter-reset saat popup dibuka untuk sel lain. */
-export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pending, needed, onSaved, onConflict }: Props) {
+export function NoOutputReasonBox({ line, day, dayLabel, existing, reasons, canEdit, pending, needed, onSaved, onConflict }: Props) {
   const [reason, setReason] = useState(existing?.reason ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const invalid = reason ? noOutputReasonError(reason, note) : 'Pilih alasan terlebih dahulu.';
+  const invalid = reason ? noOutputReasonError(reason, note, reasons) : 'Pilih alasan terlebih dahulu.';
+  const requiresNote = reasons.find((r) => r.code === reason)?.requireNote === true;
   const dirty = reason !== (existing?.reason ?? '') || note.trim() !== (existing?.note ?? '');
 
   const run = async (op: () => Promise<unknown>): Promise<void> => {
@@ -72,7 +75,7 @@ export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pend
       {!canEdit ? (
         existing ? (
           <p className="reason-view">
-            <b>{noOutputReasonLabel(existing.reason)}</b>
+            <b>{noOutputReasonLabel(existing.reason, reasons)}</b>
             {existing.note ? ` — ${existing.note}` : ''}
             {existing.updated_by ? <small> · diisi {existing.updated_by}</small> : null}
           </p>
@@ -90,13 +93,15 @@ export function NoOutputReasonBox({ line, day, dayLabel, existing, canEdit, pend
             <label htmlFor="reason-code">Alasan</label>
             <select id="reason-code" value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)}>
               <option value="">Pilih alasan…</option>
-              {NO_OUTPUT_REASONS.map((r) => (
-                <option key={r.code} value={r.code}>
-                  {r.label}
-                </option>
-              ))}
+              {reasons
+                .filter((r) => r.active || r.code === reason)
+                .map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.active ? r.label : `${r.label} (nonaktif)`}
+                  </option>
+                ))}
             </select>
-            <label htmlFor="reason-note">Catatan{reason === 'other' ? ' (wajib)' : ' (opsional)'}</label>
+            <label htmlFor="reason-note">Catatan{requiresNote ? ' (wajib)' : ' (opsional)'}</label>
             <input
               id="reason-note"
               type="text"

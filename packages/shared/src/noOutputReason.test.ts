@@ -4,6 +4,8 @@ import {
   noOutputReasonError,
   noOutputReasonLabel,
   noOutputReasonPending,
+  resolveNoOutputReasons,
+  DEFAULT_NO_OUTPUT_REASONS,
   type NoOutputDay,
 } from './noOutputReason.js';
 
@@ -53,5 +55,36 @@ describe('noOutputReasonError', () => {
   it('label dari kode; kode asing dikembalikan apa adanya', () => {
     expect(noOutputReasonLabel('material')).toBe('Material belum datang');
     expect(noOutputReasonLabel('xyz')).toBe('xyz');
+  });
+});
+
+describe('alasan dari Settings', () => {
+  const rows = [
+    { id: 'no_order', name: 'Tidak ada order', requireNote: false, active: true },
+    { id: 'audit', name: 'Audit customer', requireNote: true, active: true },
+    { id: 'old', name: 'Alasan lama', requireNote: false, active: false },
+  ];
+  const opts = resolveNoOutputReasons(rows);
+
+  it('belum pernah disimpan atau tidak ada baris valid → daftar bawaan', () => {
+    expect(resolveNoOutputReasons(undefined)).toBe(DEFAULT_NO_OUTPUT_REASONS);
+    expect(resolveNoOutputReasons([{ id: '', name: 'x' }, 7, null])).toBe(DEFAULT_NO_OUTPUT_REASONS);
+  });
+
+  it('baris rusak atau kembar dilewati; requireNote hanya true bila benar-benar true', () => {
+    const r = resolveNoOutputReasons([...rows, { id: 'audit', name: 'dobel' }, { id: 'x' }, { id: 'y', name: 'Y', requireNote: 'ya' }]);
+    expect(r.map((o) => o.code)).toEqual(['no_order', 'audit', 'old', 'y']);
+    expect(r.find((o) => o.code === 'y')?.requireNote).toBe(false);
+  });
+
+  it('validasi memakai daftar dari Settings: wajib catatan per alasan, nonaktif ditolak', () => {
+    expect(noOutputReasonError('audit', '', opts)).toMatch(/wajib/);
+    expect(noOutputReasonError('audit', 'PO customer', opts)).toBeNull();
+    expect(noOutputReasonError('old', '', opts)).toMatch(/dinonaktifkan/);
+    expect(noOutputReasonError('maintenance', '', opts)).toMatch(/tidak dikenal/);
+  });
+
+  it('label alasan nonaktif tetap terbaca (catatan lama)', () => {
+    expect(noOutputReasonLabel('old', opts)).toBe('Alasan lama');
   });
 });

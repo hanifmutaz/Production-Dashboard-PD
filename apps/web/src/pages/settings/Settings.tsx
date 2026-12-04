@@ -66,6 +66,8 @@ function detailOf(key: string, row: Record<string, unknown>): (string | null)[] 
       ];
     case 'defects':
       return [s('code')];
+    case 'no_output_reasons':
+      return [row['requireNote'] ? 'Catatan wajib diisi' : 'Catatan opsional'];
     case 'alerts':
       return [
         ({ achievement: 'Pencapaian output (%)', reject: 'Reject (PPM)', stop: 'Stoptime (menit)' } as Record<string, string>)[
@@ -92,6 +94,7 @@ function ConfigList({ section, label, lookups }: { readonly section: string; rea
       ? ({
           ...(section === 'causes' ? { category: 'Machine', loss: 'availability' } : {}),
           ...(section === 'machines' ? { site: 'internal' } : {}),
+          ...(section === 'no_output_reasons' ? { requireNote: false } : {}),
         } as Record<string, unknown>)
       : rows.find((r) => r['id'] === editing);
   const persist = async (next: Rows, text: string): Promise<void> => {
@@ -100,6 +103,12 @@ function ConfigList({ section, label, lookups }: { readonly section: string; rea
   };
   return (
     <>
+      {section === 'no_output_reasons' ? (
+        <p className="settings-help settings-context">
+          Pilihan untuk popup &quot;Kenapa tidak jalan?&quot; di Monitoring Output. Nama boleh diubah kapan saja; catatan lama tetap
+          terbaca. Untuk menghilangkan pilihan, nonaktifkan saja (jangan dihapus) supaya alasan yang sudah tercatat tetap punya nama.
+        </p>
+      ) : null}
       {msg ? (
         <p id="settings-feedback" className="settings-feedback" role="status">
           {msg}
@@ -541,6 +550,7 @@ export function Settings() {
     case 'products':
     case 'causes':
     case 'defects':
+    case 'no_output_reasons':
     case 'alerts':
       body = <ConfigList section={key} label={label} lookups={lookups} />;
       break;

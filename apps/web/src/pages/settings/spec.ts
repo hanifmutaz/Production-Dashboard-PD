@@ -1,3 +1,5 @@
+import { DEFAULT_NO_OUTPUT_REASONS } from '@v3/shared';
+
 // Port SETTINGS_SECTIONS / SETTINGS_GROUPS / SETTINGS_SPEC mockup.
 // Field: [key, label, type, optional?, options|min, max]
 export type FieldType =
@@ -26,7 +28,7 @@ export const SETTINGS_SECTIONS: readonly (readonly [string, string, string, stri
   ['planning', 'Target Produksi', 'target', 'Plan bulanan per lokasi atau line.'],
   ['kpi', 'KPI & Ambang', 'gauge', 'Ambang status pencapaian, target KPI, dan syarat status line.'],
   ['calendar', 'Shift & Kalender', 'calendar', 'Jam kerja shift dan kalender kerja.'],
-  ['loss', 'Downtime & Defect', 'clock', 'Mapping kode penyebab ke 4M dan master defect.'],
+  ['loss', 'Downtime & Defect', 'clock', 'Mapping kode penyebab ke 4M, master defect, dan alasan line tidak jalan.'],
   ['source', 'Integrasi i-Reporter', 'db', 'Catatan mapping data ConMas dan pengaturan sinkronisasi.'],
   ['sync', 'Sinkronisasi', 'db', 'Status pengirim SGP/Systech, jeda, kirim ulang otomatis dan manual.'],
   ['access', 'Pengguna & Akses', 'user', 'Akun, cakupan lokasi, role, dan perangkat kiosk.'],
@@ -49,6 +51,7 @@ export const SETTINGS_GROUPS: Readonly<Record<string, readonly (readonly [string
   loss: [
     ['causes', 'Penyebab downtime'],
     ['defects', 'Defect'],
+    ['no_output_reasons', 'Alasan line tidak jalan'],
   ],
   access: [
     ['users', 'Akun'],
@@ -137,6 +140,10 @@ export const SPEC: Readonly<Record<string, readonly Field[]>> = {
   defects: [
     ['code', 'Kode defect', 'text'],
     ['name', 'Nama defect', 'text'],
+  ],
+  no_output_reasons: [
+    ['name', 'Nama alasan', 'text'],
+    ['requireNote', 'Catatan wajib diisi', 'bool'],
   ],
   source: [
     ['refresh', 'Interval sinkronisasi yang diusulkan (detik)', 'int', false, 10, 3600],
@@ -261,6 +268,7 @@ export const DEFAULTS: Readonly<Record<string, Record<string, unknown>>> = {
 };
 
 export const LIST_DEFAULT_ROWS: Readonly<Record<string, Record<string, unknown>[]>> = {
+  no_output_reasons: DEFAULT_NO_OUTPUT_REASONS.map((r) => ({ id: r.code, name: r.label, requireNote: r.requireNote, active: r.active })),
   causes: CATEGORIES.map((c) => ({ id: c.toLowerCase(), code: c, name: c, category: c, loss: 'availability', active: true })),
   defects: ['Solder bridge', 'Pin bengkok', 'Short shot', 'Burr', 'Dimensi NG', 'Kontaminasi'].map((name, i) => ({
     id: `defect-${i}`,
