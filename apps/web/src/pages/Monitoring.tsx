@@ -75,9 +75,7 @@ interface StopEvent {
 }
 
 interface CellTip {
-  readonly x: number;
-  readonly y: number;
-  readonly below: boolean;
+  readonly anchor: HTMLElement;
   readonly title: string;
   readonly body: string;
   readonly foot: string;
@@ -195,52 +193,40 @@ export function Monitoring({ site }: { readonly site: string }) {
     if (!tip || !tipRef.current) return;
     const bubble = tipRef.current;
     const anchor = tip.anchor;
-    const gap = 12;
-    const edge = 12;
-    const position = (): void => {
+    const gap = 6;
+    const edge = 10;
+    const reposition = (): void => {
       if (!anchor.isConnected || !bubble.isConnected) return;
       const a = anchor.getBoundingClientRect();
-      const width = document.documentElement.clientWidth;
-      const height = window.innerHeight;
-      if (a.bottom < 0 || a.top > height || a.right < 0 || a.left > width) {
+      const vw = document.documentElement.clientWidth;
+      const vh = window.innerHeight;
+      if (a.bottom < 0 || a.top > vh || a.right < 0 || a.left > vw) {
         bubble.style.visibility = 'hidden';
         return;
       }
-      bubble.style.visibility = 'visible';
       const w = bubble.offsetWidth;
       const h = bubble.offsetHeight;
-      const available = {
-        top: a.top - edge,
-        bottom: height - a.bottom - edge,
-        left: a.left - edge,
-        right: width - a.right - edge,
-      };
-      type Side = keyof typeof available;
-      const sides: Side[] = ['top', 'bottom', 'right', 'left'];
-      const fits = (side: Side): boolean => available[side] >= (side === 'top' || side === 'bottom' ? h : w) + gap;
-      const side = sides.find(fits) ?? sides.reduce((best, candidate) =>
-        available[candidate] > available[best] ? candidate : best);
-      let x = a.left + a.width / 2 - w / 2;
-      let y = a.top - h - gap;
-      if (side === 'bottom') y = a.bottom + gap;
-      if (side === 'left') { x = a.left - w - gap; y = a.top + a.height / 2 - h / 2; }
-      if (side === 'right') { x = a.right + gap; y = a.top + a.height / 2 - h / 2; }
-      x = Math.max(edge, Math.min(x, width - w - edge));
-      y = Math.max(edge, Math.min(y, height - h - edge));
+      const above = a.top - edge;
+      const below = vh - a.bottom - edge;
+      const side = above >= h + gap || above >= below ? 'top' : 'bottom';
+      // Keep the bubble centered over its own cell, not the entire matrix.
+      const x = Math.max(edge, Math.min(a.left + a.width / 2 - w / 2, vw - w - edge));
+      const naturalY = side === 'top' ? a.top - h - gap : a.bottom + gap;
+      const y = Math.max(edge, Math.min(naturalY, vh - h - edge));
       bubble.style.left = `${x}px`;
       bubble.style.top = `${y}px`;
+      bubble.style.visibility = 'visible';
       bubble.dataset.side = side;
       bubble.style.setProperty('--tip-arrow-x', `${Math.max(12, Math.min(w - 12, a.left + a.width / 2 - x))}px`);
-      bubble.style.setProperty('--tip-arrow-y', `${Math.max(12, Math.min(h - 12, a.top + a.height / 2 - y))}px`);
     };
-    position();
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(position) : null;
+    reposition();
+    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('resize', reposition);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(reposition) : null;
     observer?.observe(bubble);
     return () => {
-      window.removeEventListener('resize', position);
-      window.removeEventListener('scroll', position, true);
+      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('resize', reposition);
       observer?.disconnect();
     };
   }, [tip]);
@@ -913,7 +899,7 @@ export function Monitoring({ site }: { readonly site: string }) {
         <p className="footer">Sumber: laporan i-Reporter (ConMas) · target line dari Settings → Target Produksi.</p>
       </div>
       {tip ? (
-        <div className="cell-tip" id="monitoring-cell-tip" ref={tipRef} role="tooltip">
+        <div className="cell-tip" ref={tipRef} id="monitoring-cell-tip" role="tooltip">
           <b>{tip.title}</b>
           {tip.body ? <span>{tip.body}</span> : null}
           <small>{tip.foot}</small>
