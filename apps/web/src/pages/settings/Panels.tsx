@@ -50,7 +50,8 @@ export function LinesPanel({ lookups, onChange }: { readonly lookups: Lookups; r
   const visible = visibleSites(me);
   const global = visible.length > 1;
   const canEdit = can('config.edit');
-  const disc = useApi<string[]>(canEdit && global ? '/api/v3/lines/discover' : null);
+  const canDiscover = canEdit && (global || (!!me?.instance && visible.includes('internal')));
+  const disc = useApi<string[]>(canDiscover ? '/api/v3/lines/discover' : null);
   const eff = useApi<{ line_discovery: { shift_scheme: number; location: string } }>(global ? '/api/v3/settings/effective' : null);
   const save = useSaveSetting();
   const [editing, setEditing] = useState<string | null>(null);
@@ -146,17 +147,17 @@ export function LinesPanel({ lookups, onChange }: { readonly lookups: Lookups; r
             .catch((e: unknown) => setMsg([errText(e), true]));
         }}
       />
-      {canEdit && global && (
+      {canDiscover && (
         <section className="settings-card">
           <header>
             <div>
               <h3>Line baru dari i-Reporter</h3>
-              <p>{disc.data ? `${disc.data.length} line ditemukan di ConMas yang belum terdaftar` : 'Memeriksa…'}</p>
+              <p>{disc.loading ? 'Memeriksa…' : disc.error || `${disc.data?.length ?? 0} line ditemukan di ConMas yang belum terdaftar`}</p>
             </div>
             <button
               className="btn pri"
               type="button"
-              disabled={!disc.data?.length}
+              disabled={disc.loading || !disc.data?.length}
               onClick={() =>
                 api
                   .post<{ added: string[] }>('/api/v3/lines/sync')
@@ -168,7 +169,17 @@ export function LinesPanel({ lookups, onChange }: { readonly lookups: Lookups; r
             </button>
           </header>
           {disc.data?.length ? <p className="settings-help">{disc.data.join(', ')}</p> : null}
-          {eff.data ? (
+          {disc.error ? (
+            <button className="btn" type="button" onClick={disc.reload}>
+              Coba lagi
+            </button>
+          ) : null}
+          {me?.instance ? (
+            <p className="settings-help">
+              Line didaftarkan ke {siteName('internal')}. Setelah terdaftar, muat ulang dashboard untuk melihat data produksi.
+            </p>
+          ) : null}
+          {eff.data && !me?.instance ? (
             <form
               className="settings-fields"
               key={JSON.stringify(eff.data.line_discovery)}

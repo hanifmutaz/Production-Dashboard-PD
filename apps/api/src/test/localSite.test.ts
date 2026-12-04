@@ -36,6 +36,32 @@ describe('instance subcont (LOCAL_SITE)', () => {
     expect((await a.get('/api/v3/lines/discover')).status).toBe(200);
   });
 
+  it.each(['sgp', 'systech'] as const)('%s: discovery lokal mendaftarkan line ke sumber dashboard lokal', async (site) => {
+    const h = await createHarness({ localSite: site });
+    await h.createUser('localadmin', 'admin', undefined, ['internal']);
+    await h.createUser('centraladmin', 'admin');
+    const central = await loginAs(h, 'centraladmin');
+    // A stale default must never send local ConMas lines into snapshot storage.
+    await central.put('/api/v3/settings/line_discovery', { value: { shift_scheme: 3, location: 'systech' } });
+    h.addReports([
+      { line: 'NEW09', date: '2026-11-24', shift: 'Shift 1 (3 Shift)', plan: 1000, actual: 900, jamTarget: 480, jamEfektif: 450, oee: 80 },
+    ]);
+    const a = await loginAs(h, 'localadmin');
+    const discovery = await a.get('/api/v3/lines/discover');
+    expect(discovery.status).toBe(200);
+    expect(discovery.body.data).toEqual(['NEW09']);
+    const sync = await a.post('/api/v3/lines/sync', {});
+    expect(sync.status).toBe(200);
+    expect(sync.body.data.defaults).toEqual({ shift_scheme: 3, location: 'internal' });
+    const lines = (await a.get('/api/v3/lines')).body.data;
+    expect(lines).toEqual(expect.arrayContaining([expect.objectContaining({ line_code: 'NEW09', location: 'internal' })]));
+    expect((await a.get('/api/v3/lines/discover')).body.data).toEqual([]);
+    expect((await a.post('/api/v3/lines/sync', {})).body.data.added).toEqual([]);
+    const summary = await a.get('/api/v3/reporting/summary/current?location=internal');
+    expect(summary.status).toBe(200);
+    expect(summary.body.data.output_actual).toBe(900);
+  });
+
   it('export memakai nama lokasi lokal, bukan "Hirose Internal"', async () => {
     const h = await createHarness({ localSite: 'sgp' });
     await h.createUser('admin1', 'admin');

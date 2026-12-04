@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { seriesFromProductName } from '@v3/shared';
 import { z } from 'zod';
 import { canSeeLocation, principalOf, requireCentralScope, requirePermission } from '../../http/auth.js';
@@ -18,8 +18,21 @@ import type { LineRecord, LinesRepository } from './linesRepository.js';
 const SERIES_TTL_MS = 10 * 60_000;
 const SERIES_RETRY_MS = 30_000;
 
-export function linesRoutes(repo: LinesRepository, conmas: ConmasRepository, pool: DbPool, settings: SettingsService): Router {
+export function linesRoutes(
+  repo: LinesRepository,
+  conmas: ConmasRepository,
+  pool: DbPool,
+  settings: SettingsService,
+  localSite?: 'sgp' | 'systech',
+): Router {
   const r = Router();
+  // A standalone subcont reads its own ConMas under the internal key.
+  // On the central server discovery remains restricted to central administrators.
+  const requireDiscoveryScope: RequestHandler = (req, res, next) => {
+    const p = principalOf(req);
+    if (localSite && p.kind === 'user' && canSeeLocation(p.locations, 'internal')) return next();
+    requireCentralScope(req, res, next);
+  };
 
   // Series otomatis dari nama produk terbaru di ConMas (kode line → series). Gagal baca ConMas tidak boleh menggagalkan daftar line.
   let seriesCache: { readonly map: ReadonlyMap<string, string>; readonly expires: number } | null = null;
@@ -138,7 +151,7 @@ export function linesRoutes(repo: LinesRepository, conmas: ConmasRepository, poo
     }
   });
 
-  r.get('/discover', requirePermission('config.edit'), requireCentralScope, async (_req, res, next) => {
+  r.get('/discover', requirePermission('config.edit'), requireDiscoveryScope, async (_req, res, next) => {
     try {
       const known = new Set((await repo.listAll()).map((l) => l.line_code));
       const found = (await conmas.distinctLines()).filter((l) => isProductionLine(l) && !known.has(l));
@@ -149,11 +162,12 @@ export function linesRoutes(repo: LinesRepository, conmas: ConmasRepository, poo
   });
 
   /** Daftarkan line baru hasil discovery. Default skema shift & lokasi dari Settings → line_discovery (OQ-017). */
-  r.post('/sync', requirePermission('config.edit'), requireCentralScope, async (req, res, next) => {
+  r.post('/sync', requirePermission('config.edit'), requireDiscoveryScope, async (req, res, next) => {
     try {
       const known = new Set((await repo.listAll()).map((l) => l.line_code));
       const found = (await conmas.distinctLines()).filter((l) => isProductionLine(l) && !known.has(l));
-      const def = await settings.lineDiscovery();
+      const configured = await settings.lineDiscovery();
+      const def = { ...configured, location: localSite ? 'internal' : configured.location };
       await withTransaction(pool, async (tx) => {
         for (const code of found) {
           await tx.query(`INSERT INTO lines (line_code, shift_scheme, location) VALUES ($1, $2, $3) ON CONFLICT (line_code) DO NOTHING`, [

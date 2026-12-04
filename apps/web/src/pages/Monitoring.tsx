@@ -1233,9 +1233,7 @@ function Detail({
             ) : null}
           </strong>
         </div>
-        {(ctShifts.length ? ctShifts : [null]).map((cell, i, all) => {
-          // Satu kartu CT per shift, satu baris di bawah kartu loss. Kartu mengisi lebar baris (4 kolom grid).
-          const span = Math.floor(4 / all.length) + (i === all.length - 1 ? 4 % all.length : 0);
+        {(ctShifts.length ? ctShifts : [null]).map((cell) => {
           const n = cell?.n ?? 0;
           const ct = cell?.ct ?? null;
           const empty = !ct || (ct.swi === null && ct.actual === null);
@@ -1247,7 +1245,6 @@ function Detail({
               className="ct-card"
               data-shift={n}
               key={n}
-              style={{ '--ct-span': span } as React.CSSProperties}
               title={ct && ct.slots.length > 1 ? `Rata-rata berbobot qty ${ct.slots.length} produk\n${detail}` : detail || undefined}
             >
               {ctShifts.length > 1 || n ? `Cycle Time Shift ${n || '—'}` : 'Cycle Time'}

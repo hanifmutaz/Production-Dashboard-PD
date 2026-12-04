@@ -90,27 +90,42 @@ export function NoOutputReasonBox({ line, day, dayLabel, existing, reasons, canE
               : `Output sudah tercatat pada ${dayLabel}; alasan lama masih tersimpan.`}
           </p>
           <div className="reason-form">
-            <label htmlFor="reason-code">Alasan</label>
-            <select id="reason-code" value={reason} disabled={busy} onChange={(e) => setReason(e.target.value)}>
-              <option value="">Pilih alasan…</option>
-              {reasons
-                .filter((r) => r.active || r.code === reason)
-                .map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.active ? r.label : `${r.label} (nonaktif)`}
-                  </option>
-                ))}
-            </select>
+            <fieldset className="reason-options" disabled={busy}>
+              <legend>Alasan tidak berjalan</legend>
+              <div className="reason-choices">
+                {reasons
+                  .filter((r) => r.active || r.code === reason)
+                  .map((r) => (
+                    <label key={r.code} className="reason-choice">
+                      <input
+                        type="radio"
+                        name="no-output-reason"
+                        value={r.code}
+                        checked={reason === r.code}
+                        onChange={() => setReason(r.code)}
+                      />
+                      <span>{r.active ? r.label : `${r.label} (nonaktif)`}</span>
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
             <label htmlFor="reason-note">Catatan{requiresNote ? ' (wajib)' : ' (opsional)'}</label>
-            <input
+            <textarea
               id="reason-note"
-              type="text"
+              rows={3}
               value={note}
               maxLength={NO_OUTPUT_NOTE_MAX}
               disabled={busy}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Catatan singkat"
+              placeholder="Jelaskan kendala dan tindak lanjutnya…"
+              aria-describedby="reason-hint"
             />
+            <p id="reason-hint" className="reason-hint">
+              {invalid ?? 'Alasan siap disimpan.'}{' '}
+              <span>
+                {note.length}/{NO_OUTPUT_NOTE_MAX}
+              </span>
+            </p>
             <div className="reason-actions">
               <button type="button" className="btn primary" disabled={busy || !dirty || invalid !== null} onClick={() => void save()}>
                 {existing ? 'Perbarui' : 'Simpan'}

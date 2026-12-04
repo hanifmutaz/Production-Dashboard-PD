@@ -186,7 +186,7 @@ export function createApp(deps: AppDeps): Express {
   };
   app.use('/api/v3/reporting', localOnly, reportingRoutes(reporting, executive));
   app.use('/api/v3/executive', localOnly, executiveRoutes(executive, deps.dashboard));
-  app.use('/api/v3/lines', linesRoutes(linesRepo, conmasRepo, deps.dashboard, settingsService));
+  app.use('/api/v3/lines', linesRoutes(linesRepo, conmasRepo, deps.dashboard, settingsService, deps.localSite));
   app.use(
     '/api/v3/planning',
     planningRoutes(deps.dashboard, (site, year, month) => executive.getCalendar(site as Tempat, year, month)),
