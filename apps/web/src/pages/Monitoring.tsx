@@ -190,6 +190,65 @@ export function Monitoring({ site }: { readonly site: string }) {
   const reasonDlg = useRef<HTMLDialogElement>(null);
   const [reasonTarget, setReasonTarget] = useState<{ line: string; day: number } | null>(null);
   const [tip, setTip] = useState<CellTip | null>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!tip || !tipRef.current) return;
+    const bubble = tipRef.current;
+    const anchor = tip.anchor;
+    const gap = 12;
+    const edge = 12;
+    const position = (): void => {
+      if (!anchor.isConnected || !bubble.isConnected) return;
+      const a = anchor.getBoundingClientRect();
+      const width = document.documentElement.clientWidth;
+      const height = window.innerHeight;
+      if (a.bottom < 0 || a.top > height || a.right < 0 || a.left > width) {
+        bubble.style.visibility = 'hidden';
+        return;
+      }
+      bubble.style.visibility = 'visible';
+      const w = bubble.offsetWidth;
+      const h = bubble.offsetHeight;
+      const available = {
+        top: a.top - edge,
+        bottom: height - a.bottom - edge,
+        left: a.left - edge,
+        right: width - a.right - edge,
+      };
+      type Side = keyof typeof available;
+      const sides: Side[] = ['top', 'bottom', 'right', 'left'];
+      const fits = (side: Side): boolean => available[side] >= (side === 'top' || side === 'bottom' ? h : w) + gap;
+      const side = sides.find(fits) ?? sides.reduce((best, candidate) =>
+        available[candidate] > available[best] ? candidate : best);
+      let x = a.left + a.width / 2 - w / 2;
+      let y = a.top - h - gap;
+      if (side === 'bottom') y = a.bottom + gap;
+      if (side === 'left') { x = a.left - w - gap; y = a.top + a.height / 2 - h / 2; }
+      if (side === 'right') { x = a.right + gap; y = a.top + a.height / 2 - h / 2; }
+      x = Math.max(edge, Math.min(x, width - w - edge));
+      y = Math.max(edge, Math.min(y, height - h - edge));
+      bubble.style.left = `${x}px`;
+      bubble.style.top = `${y}px`;
+      bubble.dataset.side = side;
+      bubble.style.setProperty('--tip-arrow-x', `${Math.max(12, Math.min(w - 12, a.left + a.width / 2 - x))}px`);
+      bubble.style.setProperty('--tip-arrow-y', `${Math.max(12, Math.min(h - 12, a.top + a.height / 2 - y))}px`);
+    };
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(position) : null;
+    observer?.observe(bubble);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+      observer?.disconnect();
+    };
+  }, [tip]);
+  useEffect(() => {
+    const dismiss = (e: KeyboardEvent): void => { if (e.key === 'Escape') setTip(null); };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, []);
   const [calSite, setCalSite] = useState<string>(visible[0] ?? 'internal');
 
   const isWork = (day: number, loc = calSite) => !(calendars[loc] ?? []).includes(`${month}-${pad(day)}`);
@@ -359,14 +418,9 @@ export function Monitoring({ site }: { readonly site: string }) {
   const showTip = (e: React.SyntheticEvent<HTMLElement>, r: MRow, d: number): void => {
     const n = noteOf(r, d);
     const pending = pendingOf(r, d);
-    const host = hostRef.current?.getBoundingClientRect();
-    if ((!n && !pending) || !host) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const half = 175; // setengah lebar maksimum tooltip
+    if (!n && !pending) return;
     setTip({
-      x: Math.max(half, Math.min(host.width - half, box.left - host.left + box.width / 2)),
-      y: box.top < 150 ? box.bottom - host.top : box.top - host.top,
-      below: box.top < 150,
+      anchor: e.currentTarget,
       title: n ? noOutputReasonLabel(n.reason, reasons) : 'Alasan belum diisi',
       body: n?.note ?? '',
       foot: n
@@ -749,6 +803,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                                   data-day={d}
                                   aria-pressed={chosen}
                                   aria-label={`${r.line}, ${d} ${MON[Number(month.slice(5)) - 1] ?? ''}, ${q === null ? 'belum ada output tercatat' : `${fmt(q)} pcs`}${cellNote ? `, alasan: ${reasonText}` : cellPending ? ', alasan belum diisi' : ''}`}
+                                  aria-describedby={tip?.anchor.dataset.line === r.line && tip?.anchor.dataset.day === String(d) ? 'monitoring-cell-tip' : undefined}
                                   onMouseEnter={(e) => showTip(e, r, d)}
                                   onMouseLeave={() => setTip(null)}
                                   onFocus={(e) => showTip(e, r, d)}
@@ -858,7 +913,7 @@ export function Monitoring({ site }: { readonly site: string }) {
         <p className="footer">Sumber: laporan i-Reporter (ConMas) · target line dari Settings → Target Produksi.</p>
       </div>
       {tip ? (
-        <div className="cell-tip" role="tooltip" data-below={tip.below ? '' : undefined} style={{ left: tip.x, top: tip.y }}>
+        <div className="cell-tip" id="monitoring-cell-tip" ref={tipRef} role="tooltip">
           <b>{tip.title}</b>
           {tip.body ? <span>{tip.body}</span> : null}
           <small>{tip.foot}</small>
