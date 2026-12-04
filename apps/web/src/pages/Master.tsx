@@ -186,7 +186,7 @@ function LineTable({
             <tr>
               {['Line', 'Status', 'Output plan', 'Output actual', '% Bekidoritsu', 'Shugyo', 'Sogo', 'OEE', 'Reject', 'Total stoptime'].map(
                 (h) => (
-                  <th key={h}><KpiLabel label={h} /></th>
+                  <th key={h}>{h}</th>
                 ),
               )}
             </tr>

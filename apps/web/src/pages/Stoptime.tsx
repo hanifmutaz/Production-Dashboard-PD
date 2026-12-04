@@ -1,4 +1,4 @@
-import { KpiLabel, Skeleton } from '../components/DashboardUI';
+import { Skeleton } from '../components/DashboardUI';
 import { useConfig } from '../lib/kpi';
 // Port V.stoptime + stRows mockup → /reporting/summary/range, /line-metrics, /stoptime.
 import { useState } from 'react';
@@ -75,7 +75,7 @@ export function Stoptime({ site }: { readonly site: string }) {
           {month.error}
         </p>
       ) : null}
-      <div className="ui-kpi-glossary"><KpiLabel label="Total stoptime" description="Total durasi berhenti produksi, dalam menit." /><KpiLabel label="Jumlah kejadian" description="Jumlah kejadian berhenti produksi pada periode terpilih." /><KpiLabel label="Rata-rata per kejadian" description="Total menit stoptime dibagi jumlah kejadian." /></div>
+
       <div className="kpis">
         <Kp l="Total stoptime bulanan" v={fmt(total)} d="menit" tone="bad" />
         <Kp l="Total stoptime hari ini" v={fmt(day.data?.stoptime_total ?? 0)} d="menit" tone="wa" />

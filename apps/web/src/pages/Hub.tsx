@@ -1,4 +1,4 @@
-import { KpiLabel, Skeleton } from '../components/DashboardUI';
+import { Skeleton } from '../components/DashboardUI';
 import { combineProduction, productionKpi } from '@v3/shared';
 // Port V.hub + hubDaily/hubMonthly/hubK/hubT/hubLocationCharts mockup → data API.
 import { useState, type ReactNode } from 'react';
@@ -77,7 +77,7 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
         <tr>
           {head.map((h) => (
             <th key={h}>
-              <KpiLabel label={h} />
+              {h}
               {isNew(h) ? <span className="nw">BARU</span> : null}
             </th>
           ))}
@@ -348,9 +348,7 @@ export function Hub() {
                 </p>
               ) : null}
               <HubKpis rows={rows} />
-              <div className="ui-kpi-glossary" aria-label="Penjelasan indikator">
-                {['Output plan','Output actual','Pencapaian output','Bekidoritsu','Sogo','Shugyo','Kikai','Reject ppm','Deviasi (Plan − Actual)'].map(label => <KpiLabel key={label} label={label} />)}
-              </div>
+
               <LocationCharts rows={rows} days={dayList(trendFrom, end)} trend={trend} label={label} />
               <div className="card np">
                 <div style={{ padding: '16px 18px 6px' }}>

@@ -1,4 +1,4 @@
-import { displayOneDecimal, Skeleton, EmptyState, KpiLabel } from '../components/DashboardUI';
+import { displayOneDecimal, Skeleton, EmptyState } from '../components/DashboardUI';
 // Port exportView/exportBuilder/exPreview mockup. Data & file dibuat di server (/api/v3/export).
 import { useEffect, useState } from 'react';
 import {
@@ -512,7 +512,7 @@ export function Export() {
                         <tr>
                           {preview.columns.map((c) => (
                             <th scope="col" key={c}>
-                              <KpiLabel label={c} />
+                              {c}
                             </th>
                           ))}
                         </tr>
