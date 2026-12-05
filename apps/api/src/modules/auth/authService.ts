@@ -145,6 +145,8 @@ export class AuthService {
     if (screen !== 'line' && screen !== 'hub' && screen !== 'executive') return null;
     const locations = d['location'] ? [String(d['location'])] : [];
     if (!validLocationScope(locations)) return null;
+    // Kiosk line wajib terikat ke satu line; tanpa line_code perangkat akan membaca seluruh lokasinya.
+    if (screen === 'line' && !d['line_code']) return null;
     if (d['line_code']) {
       const line = await this.pool.query('SELECT location FROM lines WHERE line_code = $1', [d['line_code']]);
       if (line.rows[0]?.['location'] !== locations[0]) return null;

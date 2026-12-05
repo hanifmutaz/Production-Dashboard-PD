@@ -83,7 +83,10 @@ describe('impor target per line', () => {
     const { h, admin } = await setup();
     const local = await loginAs(h, 'lokal');
     const res = await local.post(url, { year: 2026, month: 11, apply: true, rows: [row('L01', 10), row('S01', 10)] });
-    expect(res.body.data.items).toMatchObject([{ status: 'create' }, { status: 'error', message: expect.stringMatching(/akses/) }]);
+    expect(res.body.data.items).toMatchObject([
+      { status: 'create' },
+      { status: 'error', message: expect.stringMatching(/belum terdaftar/) },
+    ]);
 
     const viewer = await loginAs(h, 'viewer1');
     expect((await viewer.post(url, { year: 2026, month: 11, rows: [row('L01', 1)] })).status).toBe(403);

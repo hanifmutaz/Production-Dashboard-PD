@@ -31,7 +31,7 @@ describe('otorisasi per role (INV-004)', () => {
       '/api/v3/access/users',
       { email: 'baru1@example.test', display_name: 'Baru', password: 'password-panjang-1', role: 'viewer', locations: ['internal'] },
     ],
-    ['post', '/api/v3/access/devices/pairing-codes', {}],
+    ['post', '/api/v3/access/devices/pairing-codes', { line_code: 'L01' }],
   ];
 
   it.each(writeCalls)('%s %s: tanpa login 401, viewer & supervisor 403, admin sukses', async (method, url, body) => {
@@ -179,7 +179,8 @@ describe('device pairing (INV-005) & kiosk read-only', () => {
     const h = await createHarness();
     await h.createUser('admin1', 'admin');
     const admin = await loginAs(h, 'admin1');
-    const code = (await admin.post('/api/v3/access/devices/pairing-codes', { location: 'internal' })).body.data.code as string;
+    const code = (await admin.post('/api/v3/access/devices/pairing-codes', { location: 'internal', line_code: 'L01' })).body.data
+      .code as string;
     const first = await request(h.app).post('/api/v3/auth/pair').send({ code, name: 'iPad Line 1' });
     expect(first.status).toBe(201);
     const second = await request(h.app).post('/api/v3/auth/pair').send({ code, name: 'iPad palsu' });
@@ -188,15 +189,16 @@ describe('device pairing (INV-005) & kiosk read-only', () => {
 
     const token = first.body.data.token as string;
     const kiosk = (url: string) => request(h.app).get(url).set('authorization', `Device ${token}`);
-    expect((await kiosk('/api/v3/reporting/summary/current')).status).toBe(200);
+    expect((await kiosk('/api/v3/reporting/line-detail?line=L01')).status).toBe(200);
+    expect((await kiosk('/api/v3/reporting/summary/current?location=internal')).status).toBe(403);
     expect((await request(h.app).put('/api/v3/settings/kpi').set('authorization', `Device ${token}`).send({ value: {} })).status).toBe(403);
     expect((await request(h.app).post('/api/v3/export').set('authorization', `Device ${token}`).send({})).status).toBe(403);
 
     const deviceId = first.body.data.device.id as number;
     expect((await admin.post(`/api/v3/access/devices/${deviceId}/revoke`, {})).status).toBe(204);
-    expect((await kiosk('/api/v3/reporting/summary/current')).status).toBe(401);
+    expect((await kiosk('/api/v3/reporting/line-detail?line=L01')).status).toBe(401);
 
-    const expired = (await admin.post('/api/v3/access/devices/pairing-codes', {})).body.data.code as string;
+    const expired = (await admin.post('/api/v3/access/devices/pairing-codes', { line_code: 'L01' })).body.data.code as string;
     h.dashboardDb.public.none(`UPDATE device_pairing_codes SET expires_at = now() - interval '1 minute' WHERE consumed_at IS NULL`);
     expect((await request(h.app).post('/api/v3/auth/pair').send({ code: expired, name: 'telat' })).status).toBe(422);
   });
@@ -205,7 +207,7 @@ describe('device pairing (INV-005) & kiosk read-only', () => {
     const h = await createHarness();
     await h.createUser('admin1', 'admin');
     const admin = await loginAs(h, 'admin1');
-    const code = (await admin.post('/api/v3/access/devices/pairing-codes', {})).body.data.code as string;
+    const code = (await admin.post('/api/v3/access/devices/pairing-codes', { line_code: 'L01' })).body.data.code as string;
     const results = await Promise.all([
       request(h.app).post('/api/v3/auth/pair').send({ code, name: 'A' }),
       request(h.app).post('/api/v3/auth/pair').send({ code, name: 'B' }),

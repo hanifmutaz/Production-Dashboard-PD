@@ -357,8 +357,8 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
             name: z.string().trim().min(1).max(80).optional(),
           })
           .refine(
-            (b) => b.screen === 'line' || (!b.line_code && (!b.location || b.location === 'internal')),
-            'TV Departemen memakai lokasi internal tanpa line',
+            (b) => (b.screen === 'line' ? Boolean(b.line_code) : !b.line_code && (!b.location || b.location === 'internal')),
+            'Kiosk line wajib memilih line; TV Departemen memakai lokasi internal tanpa line',
           ),
         req.body ?? {},
       );

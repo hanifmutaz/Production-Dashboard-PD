@@ -151,12 +151,9 @@ export function planningRoutes(pool: DbPool, calendar: CalendarLookup): Router {
             continue;
           }
           seen.add(code);
-          if (site === undefined) {
+          // Line di luar scope dijawab sama persis dengan line yang tidak ada, supaya kode line lokasi lain tidak bisa ditebak.
+          if (site === undefined || !canSeeLocation(req.principal?.locations ?? [], site)) {
             items.push({ line_code: code, status: 'error', message: 'Line belum terdaftar di Master Produksi.' });
-            continue;
-          }
-          if (!canSeeLocation(req.principal?.locations ?? [], site)) {
-            items.push({ line_code: code, status: 'error', message: 'Tidak punya akses ke lokasi line ini.' });
             continue;
           }
           const old = before.get(code);
