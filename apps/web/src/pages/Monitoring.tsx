@@ -407,7 +407,9 @@ export function Monitoring({ site }: { readonly site: string }) {
     if (target && (innerWidth < 800 || target.getBoundingClientRect().top > innerHeight - 120)) target.scrollIntoView({ block: 'start' });
   };
 
-  const canEditRow = (r: MRow): boolean => can('dashboard.investigate') && (me?.locations.includes(r.site) ?? false);
+  const inScope = (r: MRow): boolean => me?.locations.includes(r.site) ?? false;
+  const canEditRow = (r: MRow): boolean => can('linenote.edit') && inScope(r);
+  const canDeleteRow = (r: MRow): boolean => can('linenote.delete') && inScope(r);
   // Popup terbuka bila sel punya alasan (lihat/ubah) atau akun boleh mengisi dan hari itu memang perlu alasan.
   const opensReason = (r: MRow, d: number): boolean => noteOf(r, d) !== undefined || (canEditRow(r) && needsNoOutputReason(dayInfo(r, d)));
   const openReason = (r: MRow, d: number): void => {
@@ -951,6 +953,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                 existing={dlgNote ?? null}
                 reasons={reasons}
                 canEdit={canEditRow(dlgRow)}
+                canDelete={canDeleteRow(dlgRow)}
                 pending={noOutputReasonPending(dlgInfo, dlgNote !== undefined)}
                 needed={needsNoOutputReason(dlgInfo)}
                 onSaved={() => {

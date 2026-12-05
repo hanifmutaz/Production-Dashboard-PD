@@ -769,6 +769,19 @@ td{font-weight:600}
 .reason-error{color:var(--red)!important;font-weight:650}
 .reason-by{font-size:11px}
 .reason-view small{color:var(--dim)}
+.reason-suggest-wrap{position:relative}
+.reason-suggest{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;margin:0;padding:4px;list-style:none;background:var(--white);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);max-height:220px;overflow:auto}
+.reason-suggest li{display:flex;justify-content:space-between;gap:12px;padding:9px 10px;border-radius:7px;font-size:13px;line-height:1.5;cursor:pointer;color:var(--ink)}
+.reason-suggest li[data-active],.reason-suggest li:hover{background:var(--pale);color:var(--blue)}
+.reason-suggest small{color:var(--dim);white-space:nowrap}
+.reason-history{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.reason-history h3{font-size:13px;font-weight:650;margin:0 0 10px;color:var(--ink)}
+.reason-history ol{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:200px;overflow:auto}
+.reason-history li{font-size:12px;line-height:1.6;color:var(--dim);padding-left:10px;border-left:3px solid var(--line)}
+.reason-history li[data-action=delete]{border-left-color:var(--red)}
+.reason-history li[data-action=update]{border-left-color:var(--blue)}
+.reason-history li b{color:var(--ink)}
+.reason-history del{opacity:.7}
 
 /* Independent summary cards: six metrics share one row on desktop. */
 .loss-summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-top:16px;border:0;background:transparent;overflow:visible;border-radius:0}

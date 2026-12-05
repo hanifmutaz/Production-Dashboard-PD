@@ -4,6 +4,8 @@ import type { Logger } from 'pino';
 export type Permission =
   | 'dashboard.view'
   | 'dashboard.investigate'
+  | 'linenote.edit'
+  | 'linenote.delete'
   | 'meeting.use'
   | 'export.run'
   | 'config.view'
@@ -15,6 +17,8 @@ export type Permission =
 export const ALL_PERMISSIONS: readonly Permission[] = [
   'dashboard.view',
   'dashboard.investigate',
+  'linenote.edit',
+  'linenote.delete',
   'meeting.use',
   'export.run',
   'config.view',

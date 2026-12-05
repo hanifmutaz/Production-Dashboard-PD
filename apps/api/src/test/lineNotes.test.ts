@@ -83,16 +83,82 @@ describe('keterangan line tidak jalan', () => {
     expect((await spv.put(url, body({ reason: 'manpower', version: 1 }))).status).toBe(409);
   });
 
-  test('hapus: baris hilang, audit tercatat, hapus lagi → 404', async () => {
-    const { h, spv } = await setup();
-    await spv.put(url, body());
-    expect((await spv.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(200);
+  test('hapus: hanya Admin; supervisor & viewer ditolak (baris tetap ada); audit + riwayat tercatat; hapus lagi → 404', async () => {
+    const { h, admin, spv, viewer } = await setup();
+    await spv.put(url, body({ note: 'Motor terbakar' }));
+    expect((await spv.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(403);
+    expect((await viewer.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(403);
+    expect((await spv.get(range)).body.data).toHaveLength(1);
+
+    expect((await admin.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(200);
     expect((await spv.get(range)).body.data).toHaveLength(0);
-    expect((await spv.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(404);
+    expect((await admin.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(404);
     const audit = h.dashboardDb.public.many(`SELECT action FROM audit_log WHERE action LIKE 'lineNote.%' ORDER BY id`);
     expect(audit.map((a) => a['action'])).toEqual(['lineNote.save', 'lineNote.delete']);
+    const hist = h.dashboardDb.public.many(`SELECT action, reason, note FROM line_day_note_history ORDER BY id`);
+    expect(hist).toEqual([
+      { action: 'create', reason: 'maintenance', note: 'Motor terbakar' },
+      { action: 'delete', reason: 'maintenance', note: 'Motor terbakar' },
+    ]);
   });
 
+  test('izin terpisah: viewer tidak bisa isi; role dengan linenote.edit tanpa linenote.delete bisa ubah tapi tidak hapus', async () => {
+    const { viewer, spv } = await setup();
+    expect((await viewer.put(url, body())).status).toBe(403);
+    expect((await spv.put(url, body())).status).toBe(200);
+    expect((await spv.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(403);
+  });
+
+  test('riwayat: isi baru, ubah (nilai lama tersimpan), siapa & kapan; terbaca viewer; lokasi lain tidak terlihat', async () => {
+    const { admin, spv, spvSgp, viewer } = await setup();
+    await spv.put(url, body({ reason: 'material', note: 'Waiting material' }));
+    await spv.put(url, body({ reason: 'maintenance', note: 'Mesin rusak', version: 1 }));
+    await admin.delete(`${url}?line=L01&day=2026-11-20`);
+
+    const hist = await viewer.get(`${url}/history?start=2026-11-20&end=2026-11-20&line=L01`);
+    expect(hist.status).toBe(200);
+    expect(hist.body.data.map((x: { action: string }) => x.action)).toEqual(['delete', 'update', 'create']); // terbaru dulu
+    expect(hist.body.data[1]).toMatchObject({
+      action: 'update',
+      reason: 'maintenance',
+      note: 'Mesin rusak',
+      prev_reason: 'material',
+      prev_note: 'Waiting material',
+      actor: expect.any(String),
+      at: expect.any(String),
+    });
+    expect(hist.body.data[2]).toMatchObject({ action: 'create', prev_reason: null, prev_note: null });
+
+    expect((await spvSgp.get(`${url}/history?start=2026-11-01&end=2026-11-30`)).body.data).toHaveLength(0);
+    expect((await spvSgp.get(`${url}/history?start=2026-11-01&end=2026-11-30&location=internal`)).status).toBe(403);
+  });
+
+  test('gagal validasi/konflik tidak menulis riwayat', async () => {
+    const { h, spv } = await setup();
+    await spv.put(url, body());
+    await spv.put(url, body({ reason: 'material' })); // 409 tanpa version
+    await spv.put(url, body({ reason: 'ngantuk', version: 1 })); // 400
+    expect(h.dashboardDb.public.many(`SELECT id FROM line_day_note_history`)).toHaveLength(1);
+  });
+
+  test('saran ketik: catatan pernah diisi, paling sering dulu, tanpa duplikat; kosong & lokasi lain tidak ikut', async () => {
+    const { admin, spv, spvSgp, viewer } = await setup();
+    await spv.put(url, body({ day: '2026-11-18', note: 'Waiting material' }));
+    await spv.put(url, body({ day: '2026-11-19', note: 'waiting material ' }));
+    await spv.put(url, body({ day: '2026-11-20', note: 'Mesin rusak' }));
+    await spv.put(url, body({ day: '2026-11-21', note: '' }));
+    await spvSgp.put(url, body({ line_code: 'S01', day: '2026-11-20', note: 'Rahasia SGP' }));
+
+    const sug = await spv.get(`${url}/suggestions`);
+    expect(sug.status).toBe(200);
+    expect(sug.body.data).toEqual([
+      { text: 'waiting material', count: 2 }, // ejaan pemakaian terbaru
+      { text: 'Mesin rusak', count: 1 },
+    ]);
+    expect((await spvSgp.get(`${url}/suggestions`)).body.data).toEqual([{ text: 'Rahasia SGP', count: 1 }]);
+    expect((await admin.get(`${url}/suggestions`)).body.data).toHaveLength(3);
+    expect((await viewer.get(`${url}/suggestions`)).status).toBe(200);
+  });
   test('filter rentang dan line; tanpa login ditolak', async () => {
     const { h, spv, admin } = await setup();
     await spv.put(url, body({ day: '2026-11-10' }));

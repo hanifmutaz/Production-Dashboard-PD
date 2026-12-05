@@ -25,7 +25,10 @@ Sukses: `{ data, status, meta? }`. "Tidak ada data" = **200** + `data: null` + `
 | `GET/POST /api/v3/export/templates` · `PUT/DELETE /templates/:id` | export.run | template per akun |
 | `GET /api/v3/planning?year=&month=` · `PUT /api/v3/planning/line` | view / config.edit | target lokasi + target line |
 | `GET /api/v3/line-notes?start=&end=&line?&location?` | dashboard.view | alasan manual "kenapa line tidak jalan", hanya lokasi dalam cakupan akun |
-| `PUT /api/v3/line-notes` · `DELETE /api/v3/line-notes?line=&day=` | dashboard.investigate | body PUT `{line_code, day, reason, note?, version?}`; `reason` ∈ `NO_OUTPUT_REASONS`; `other` wajib catatan; tanggal masa depan ditolak (400); baris yang ada tanpa `version` → 409; hanya line di lokasi akun; tercatat di audit (`lineNote.save/delete`) |
+| `PUT /api/v3/line-notes` | linenote.edit | body `{line_code, day, reason, note?, version?}`; `reason` ∈ daftar alasan Settings; `other` wajib catatan; tanggal masa depan ditolak (400); baris yang ada tanpa `version` → 409; hanya line di lokasi akun; tercatat di audit (`lineNote.save`) **dan** `line_day_note_history` |
+| `DELETE /api/v3/line-notes?line=&day=` | linenote.delete (default hanya Admin) | hanya line di lokasi akun; nilai terakhir disimpan di riwayat; audit `lineNote.delete` |
+| `GET /api/v3/line-notes/history?start=&end=&line=&location=` | dashboard.view | riwayat isi/ubah/hapus (terbaru dulu, maks 500): `{id, line_code, day, action: create\|update\|delete, reason, note, prev_reason, prev_note, actor, at}`; hanya lokasi dalam cakupan akun |
+| `GET /api/v3/line-notes/suggestions` | dashboard.view | saran ketik: `[{text, count}]` catatan yang pernah diisi (tanpa duplikat, paling sering dulu, maks 200); hanya lokasi dalam cakupan akun |
 | `GET /api/v3/lines/all` | config.edit | termasuk nonaktif |
 | `DELETE /api/v3/access/roles/:code` | users.manage | 409 bila masih dipakai |
 | `POST /api/sync` · `GET /api/sync/status` | x-sync-key / view | PUSH subcont; 503 saat off |
