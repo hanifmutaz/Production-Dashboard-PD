@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/mockup.css';
 import './app.css';
 import { App } from './App';
+import { TipLayer } from './components/Tip';
 import { AuthProvider, useAuth } from './lib/auth';
 import { ConfigProvider } from './lib/kpi';
 import { legacyRedirect } from './lib/router';
@@ -31,6 +32,7 @@ createRoot(el).render(
   <StrictMode>
     <AuthProvider>
       <ConfigGate />
+      <TipLayer />
     </AuthProvider>
   </StrictMode>,
 );

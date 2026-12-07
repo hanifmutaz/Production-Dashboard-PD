@@ -56,7 +56,7 @@ function TvHeader({ title, device }: { readonly title: string; readonly device: 
           <small>WIB</small>
         </time>
         <span className="tv-date">{WIB_DATE.format(now)}</span>
-        <span className="tv-device" title="Perangkat ini terhubung">
+        <span className="tv-device" data-tip="Perangkat ini terhubung">
           <i aria-hidden="true" />
           {device}
         </span>

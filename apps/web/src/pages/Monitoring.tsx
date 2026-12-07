@@ -521,7 +521,7 @@ export function Monitoring({ site }: { readonly site: string }) {
           </h2>
           <div className="kpis" id="kpis">
             {cards.map(([name, label, value, unit, color, hint]) => (
-              <article className="kpi" data-metric={name} title={hint} key={name}>
+              <article className="kpi" data-metric={name} data-tip={hint} key={name}>
                 <div className="kpi-label">{label}</div>
                 <div className="metric-inline">
                   <strong className={`kpi-value ${color}`}>{value}</strong>
@@ -590,7 +590,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                           text === '—' ? (
                             <strong>—</strong>
                           ) : (
-                            <span className={`site-compare ${band(actual, plan)}`} title={achievementLabel(ratio(actual, plan), kpi)}>
+                            <span className={`site-compare ${band(actual, plan)}`} data-tip={achievementLabel(ratio(actual, plan), kpi)}>
                               <span
                                 className="site-compare-track"
                                 aria-hidden="true"
@@ -758,7 +758,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                               {combined ? <small className="line-site">{siteName(r.site)}</small> : null}
                             </button>
                             {isIdle(r) ? (
-                              <small className="line-note idle" title="Tidak ada target dan tidak ada output bulan ini">
+                              <small className="line-note idle" data-tip="Tidak ada target dan tidak ada output bulan ini">
                                 Tidak ada plan
                               </small>
                             ) : (
@@ -766,15 +766,15 @@ export function Monitoring({ site }: { readonly site: string }) {
                                 n > 0 ? (
                                   <small
                                     className="line-note pending"
-                                    title={`${n} hari ada target tetapi tanpa output dan belum diberi alasan`}
+                                    data-tip={`${n} hari ada target tetapi tanpa output dan belum diberi alasan`}
                                   >
                                     Belum diisi · {n}
                                   </small>
                                 ) : null)(pendingCount(r))
                             )}
                           </td>
-                          <td title={r.product || undefined}>{r.product || '—'}</td>
-                          <td title={`${r.scheme} shift`}>{r.scheme} sh</td>
+                          <td data-tip={r.product || undefined}>{r.product || '—'}</td>
+                          <td data-tip={`${r.scheme} shift`}>{r.scheme} sh</td>
                           <td>{fmt(r.days)}</td>
                           <td>{fmt(r.monthly)}</td>
                           <td>{fmt(r.dailyTarget)}</td>
@@ -784,7 +784,7 @@ export function Monitoring({ site }: { readonly site: string }) {
                             <span className="gap-pill">{signed(gapFor(r))}</span>
                           </td>
                           <td>
-                            <strong className={band(r.actual, r.toDate)} title={achievementLabel(ratio(r.actual, r.toDate), kpi)}>
+                            <strong className={band(r.actual, r.toDate)} data-tip={achievementLabel(ratio(r.actual, r.toDate), kpi)}>
                               {pct(r.actual, planned(r) ? r.toDate : null)}
                             </strong>
                           </td>
@@ -1125,7 +1125,7 @@ function Detail({
         className={`bar${d === day ? ' chosen' : ''}${b ? ` ${b}` : ''}${future ? ' future' : ''}`}
         data-chart-day={d}
         aria-pressed={d === day}
-        title={desc}
+        data-tip={desc}
         aria-label={desc}
         onClick={() => set({ day: d, shift: 0, lossCategory: '' })}
       >
@@ -1313,7 +1313,7 @@ function Detail({
               className="ct-card"
               data-shift={n}
               key={n}
-              title={ct && ct.slots.length > 1 ? `Rata-rata berbobot qty ${ct.slots.length} produk\n${detail}` : detail || undefined}
+              data-tip={ct && ct.slots.length > 1 ? `Rata-rata berbobot qty ${ct.slots.length} produk\n${detail}` : detail || undefined}
             >
               {ctShifts.length > 1 || n ? `Cycle Time Shift ${n || '—'}` : 'Cycle Time'}
               <strong className="metric-inline">

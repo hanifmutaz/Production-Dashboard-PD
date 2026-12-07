@@ -211,7 +211,7 @@ export function AchievementValue({ value, metric = null }: { readonly value: num
   if (value === null || !Number.isFinite(value)) return <>—</>;
   const ratio = achievedMetric(value, metric, kpi);
   return (
-    <span className={achievementBand(ratio, kpi)} title={achievementLabel(ratio, kpi)}>
+    <span className={achievementBand(ratio, kpi)} data-tip={achievementLabel(ratio, kpi)}>
       {metric === 'ppm' ? fmt(value) : `${P(value)}%`}
     </span>
   );

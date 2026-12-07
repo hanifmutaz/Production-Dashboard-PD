@@ -1,20 +1,28 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { SalesGroup } from '@v3/shared';
-import { Kp2, PageLead, Sec, Tcard, Chp } from '../components/common';
+import { PageLead, Sec, Tcard, Chp } from '../components/common';
 import { EmptyState, Skeleton, Toast } from '../components/DashboardUI';
 import { LoadError } from '../components/common';
-import { LineChart } from '../components/LineChart';
+import { DataTable, type Col } from '../components/DataTable';
+import { TrendChart, compactNumber, type TrendPoint } from '../components/TrendChart';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { addD, addM, lastOfMonth } from '../lib/dates';
 import { MON, fd, pct } from '../lib/format';
+import { Icon } from '../lib/icons';
 import { money, pcsFmt, unitPrice, useSalesAccess, type Cur, type FxRow, type PriceRow, type SalesReportData } from '../lib/sales';
 import { SalesImport } from './SalesImport';
 import { siteName } from '../lib/sites';
 import { useApi } from '../lib/useApi';
+import '../styles/sales.css';
 
 const errText = (e: unknown): string => (e instanceof ApiError ? e.message : 'Terjadi kesalahan. Coba lagi.');
 const monthLabel = (ym: string): string => `${MON[Number(ym.slice(5, 7)) - 1] ?? ''} ${ym.slice(0, 4)}`;
+const dayShort = (iso: string): string => `${Number(iso.slice(8, 10))} ${(MON[Number(iso.slice(5, 7)) - 1] ?? '').slice(0, 3)}`;
+const splitLabel = (label: string): [string, string] => {
+  const i = label.indexOf(' · ');
+  return i < 0 ? [label, ''] : [label.slice(0, i), label.slice(i + 3)];
+};
 
 function Tabs({ tab, onTab }: { readonly tab: 'report' | 'master'; readonly onTab: (t: 'report' | 'master') => void }) {
   return (
@@ -33,12 +41,23 @@ function Tabs({ tab, onTab }: { readonly tab: 'report' | 'master'; readonly onTa
   );
 }
 
-function CurrencyToggle({ cur, onCur }: { readonly cur: Cur; readonly onCur: (c: Cur) => void }) {
+/** Kontrol segmen kecil (pilih satu). */
+function Seg<T extends string>({
+  label,
+  value,
+  items,
+  onPick,
+}: {
+  readonly label: string;
+  readonly value: T | undefined;
+  readonly items: readonly (readonly [T, string])[];
+  readonly onPick: (v: T) => void;
+}) {
   return (
-    <div className="hub-tabs" role="group" aria-label="Mata uang tampilan">
-      {(['JPY', 'IDR'] as const).map((c) => (
-        <button key={c} className="hub-tab" type="button" aria-pressed={cur === c} aria-selected={cur === c} onClick={() => onCur(c)}>
-          {c === 'JPY' ? '¥ JPY' : 'Rp IDR'}
+    <div className="hub-tabs sales-seg" role="group" aria-label={label}>
+      {items.map(([k, text]) => (
+        <button key={k} className="hub-tab" type="button" aria-pressed={value === k} onClick={() => onPick(k)}>
+          {text}
         </button>
       ))}
     </div>
@@ -47,197 +66,607 @@ function CurrencyToggle({ cur, onCur }: { readonly cur: Cur; readonly onCur: (c:
 
 const valueOf = (g: SalesGroup, cur: Cur): number => (cur === 'JPY' ? g.jpy : g.idr);
 const missingOf = (g: SalesGroup, cur: Cur): number => (cur === 'JPY' ? g.jpyMissingPcs : g.idrMissingPcs);
+/** Pcs yang benar-benar masuk nilai Sales (punya harga dan kurs). Nol = nilai tidak diketahui, bukan Rp0. */
+const countedOf = (g: SalesGroup, cur: Cur): number => g.pricedPcs - missingOf(g, cur);
+const salesCell = (g: SalesGroup, cur: Cur): ReactNode =>
+  countedOf(g, cur) > 0 ? money(valueOf(g, cur), cur) : <span className="dim0">—</span>;
+const numCell = (v: number): ReactNode => (v === 0 ? <span className="dim0">0</span> : pcsFmt(v));
 
-function ReportView({ location }: { readonly location: string }) {
+function Bar({ v, max }: { readonly v: number; readonly max: number }) {
+  return (
+    <span className="cellbar" style={{ '--w': `${max > 0 ? Math.max(2, (v / max) * 100) : 0}%` } as CSSProperties}>
+      <b>{pcsFmt(v)}</b>
+    </span>
+  );
+}
+
+function Kpi({
+  icon,
+  label,
+  value,
+  note,
+  tone,
+  primary,
+  meter,
+}: {
+  readonly icon: string;
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly note?: ReactNode;
+  readonly tone?: 'wa' | 'bad' | 'ok';
+  readonly primary?: boolean;
+  readonly meter?: number | null;
+}) {
+  return (
+    <article className={`sales-kpi${primary ? ' primary' : ''}${tone ? ` ${tone}` : ''}`}>
+      <div className="sk-head">
+        <span className="sk-ic">
+          <Icon name={icon} size={16} />
+        </span>
+        <span className="sk-label">{label}</span>
+      </div>
+      <div className="kv sk-value">{value}</div>
+      {meter !== undefined && meter !== null && (
+        <div className="sk-meter" role="img" aria-label={`${pct(meter)} ber-harga`}>
+          <i style={{ width: `${Math.max(0, Math.min(100, meter))}%` }} />
+        </div>
+      )}
+      {note ? <div className="sk-note">{note}</div> : null}
+    </article>
+  );
+}
+
+const TIP_PCS = 'Pcs (pasti)\nOutput dari report satu produk. Report change model (lebih dari satu produk) tidak ikut.';
+const TIP_PRICED = 'Pcs ber-harga\nBagian pcs pasti yang produknya punya harga pada tanggal produksi.';
+const TIP_UNALLOC =
+  'Belum teralokasi\nOutput report change model. ConMas hanya punya satu angka per report, jadi tidak ditebak dan tidak masuk Sales.';
+const TIP_UNPRICED = 'Harga belum diisi\nPcs yang produknya belum punya harga. Tidak dihitung sebagai Sales (bukan dianggap 0).';
+const tipSales = (cur: Cur): string =>
+  `Sales (${cur})\nPcs ber-harga × harga per pcs, dikonversi dengan kurs bulan produksi. "—" = belum bisa dihitung.`;
+
+type Breakdown = 'product' | 'line' | 'day' | 'month';
+type Metric = 'sales' | 'pcs';
+
+function ReportView({
+  location,
+  canEdit,
+  onOpenMaster,
+}: {
+  readonly location: string;
+  readonly canEdit: boolean;
+  readonly onOpenMaster: () => void;
+}) {
   const { me } = useAuth();
   const today = me?.today ?? new Date().toISOString().slice(0, 10);
   const [start, setStart] = useState(`${today.slice(0, 7)}-01`);
   const [end, setEnd] = useState(today);
   const [cur, setCur] = useState<Cur>('JPY');
+  const [view, setView] = useState<Breakdown>('product');
+  const [metricPick, setMetricPick] = useState<Metric | null>(null);
   const valid = start <= end && end <= addD(start, 365);
   const url = valid ? `/api/v3/sales/report?start=${start}&end=${end}&location=${location}` : null;
   const rep = useApi<SalesReportData>(url);
   const d = rep.data;
 
-  const preset = (k: 'mtd' | 'lm' | '30d'): void => {
-    if (k === 'mtd') {
-      setStart(`${today.slice(0, 7)}-01`);
-      setEnd(today);
-    } else if (k === 'lm') {
+  const presetRange = (k: 'mtd' | 'lm' | '30d'): readonly [string, string] => {
+    if (k === 'mtd') return [`${today.slice(0, 7)}-01`, today];
+    if (k === 'lm') {
       const lm = addM(today.slice(0, 7), -1);
-      setStart(`${lm}-01`);
-      setEnd(lastOfMonth(lm));
-    } else {
-      setStart(addD(today, -29));
-      setEnd(today);
+      return [`${lm}-01`, lastOfMonth(lm)];
     }
+    return [addD(today, -29), today];
+  };
+  const activePreset = (['mtd', 'lm', '30d'] as const).find((k) => {
+    const [s, e] = presetRange(k);
+    return s === start && e === end;
+  });
+  const pickPreset = (k: 'mtd' | 'lm' | '30d'): void => {
+    const [s, e] = presetRange(k);
+    setStart(s);
+    setEnd(e);
   };
 
   const other: Cur = cur === 'JPY' ? 'IDR' : 'JPY';
-  const dailyLabels = useMemo(() => (d?.daily ?? []).map((x) => x.key.slice(8) + '/' + x.key.slice(5, 7)), [d]);
+  const hasSales = d ? d.daily.some((x) => countedOf(x, cur) > 0) : false;
+  const metric: Metric = metricPick ?? (hasSales ? 'sales' : 'pcs');
+  // Rentang tanggal penuh (hari tanpa output tampil sebagai celah), bukan hanya hari yang punya baris.
+  const days = useMemo(() => {
+    if (!d) return [];
+    const byKey = new Map(d.daily.map((x) => [x.key, x] as const));
+    const out: { key: string; row: SalesGroup | undefined }[] = [];
+    for (let k = d.start; k <= d.end && out.length < 400; k = addD(k, 1)) out.push({ key: k, row: byKey.get(k) });
+    return out;
+  }, [d]);
+  const points = useMemo<TrendPoint[]>(
+    () =>
+      days.map(({ key, row }) => ({
+        key,
+        label: dayShort(key),
+        value: !row ? 0 : metric === 'sales' ? (countedOf(row, cur) > 0 ? valueOf(row, cur) : 0) : row.pcs,
+      })),
+    [days, metric, cur],
+  );
+
+  const toolbar = (
+    <section className="sales-bar" aria-label="Filter laporan">
+      <div className="sales-range">
+        <label className="fld">
+          Dari
+          <input type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        <span className="sales-range-sep" aria-hidden="true">
+          –
+        </span>
+        <label className="fld">
+          Sampai
+          <input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
+        </label>
+      </div>
+      <Seg
+        label="Rentang cepat"
+        value={activePreset}
+        items={[
+          ['mtd', 'Bulan ini'],
+          ['lm', 'Bulan lalu'],
+          ['30d', '30 hari'],
+        ]}
+        onPick={pickPreset}
+      />
+      <div className="sales-bar-end">
+        <Seg
+          label="Mata uang tampilan"
+          value={cur}
+          items={[
+            ['JPY', '¥ JPY'],
+            ['IDR', 'Rp IDR'],
+          ]}
+          onPick={setCur}
+        />
+      </div>
+    </section>
+  );
+
+  if (!d) {
+    return (
+      <>
+        {toolbar}
+        {!valid && <p role="alert">Rentang tanggal tidak valid (maksimal 366 hari).</p>}
+        {rep.loading && <Skeleton rows={4} />}
+        {rep.error && <LoadError error={rep.error} onRetry={rep.reload} />}
+      </>
+    );
+  }
+
+  const t = d.totals;
+  const maxPcsProduct = Math.max(0, ...d.byProduct.map((p) => p.pcs));
+  const maxPcsLine = Math.max(0, ...d.byLine.map((p) => p.pcs));
+  const maxPcsDay = Math.max(0, ...d.daily.map((p) => p.pcs));
+  const maxPcsMonth = Math.max(0, ...d.monthly.map((p) => p.pcs));
+  const sumUnalloc = (rows: readonly SalesGroup[]): number => rows.reduce((s, r) => s + r.unallocatedPcs, 0);
+  const unpricedProducts = d.byProduct.filter((p) => p.unpricedPcs > 0);
+
+  const lo = cur === 'JPY' ? d.unallocated.jpyMin : d.unallocated.idrMin;
+  const hi = cur === 'JPY' ? d.unallocated.jpyMax : d.unallocated.idrMax;
+  const rangeIncomplete = cur === 'JPY' ? d.unallocated.jpyIncomplete : d.unallocated.idrIncomplete;
+  const rangeText =
+    lo === null || hi === null
+      ? 'Rentang nilai belum bisa dihitung (harga atau kurs belum lengkap).'
+      : `Rentang nilainya ${money(lo, cur)} – ${money(hi, cur)}${rangeIncomplete ? ' (belum lengkap: ada produk tanpa harga/kurs)' : ''}.`;
+
+  const kpiNote = (g: SalesGroup, c: Cur): ReactNode => {
+    const miss = missingOf(g, c);
+    if (miss > 0)
+      return (
+        <span className="sk-flag wa" data-tip={`Kurs belum diisi\nPcs ber-harga yang kurs ${c}-nya belum diisi tidak ikut dihitung.`}>
+          {pcsFmt(miss)} pcs belum terkonversi
+        </span>
+      );
+    if (g.pricedPcs === 0 && g.pcs > 0) return <span className="sk-flag bad">Belum ada harga terisi</span>;
+    return <span>dari {pcsFmt(g.pricedPcs)} pcs ber-harga</span>;
+  };
+
+  const productCols: Col<SalesGroup>[] = [
+    {
+      id: 'product',
+      label: 'Produk (CL No)',
+      align: 'left',
+      sort: (r) => r.key,
+      cell: (r) => {
+        const [code, name] = splitLabel(r.label);
+        return (
+          <span className="pcell">
+            <b>{code}</b>
+            {name ? <small>{name}</small> : null}
+          </span>
+        );
+      },
+      total: 'Total',
+    },
+    { id: 'pcs', label: 'Pcs', tip: TIP_PCS, sort: (r) => r.pcs, cell: (r) => <Bar v={r.pcs} max={maxPcsProduct} />, total: pcsFmt(t.pcs) },
+    {
+      id: 'price',
+      label: 'Harga',
+      tip: 'Status harga\nHarga per pcs diisi di tab Harga & Kurs.',
+      sort: (r) => (r.pcs > 0 ? r.unpricedPcs / r.pcs : 0),
+      cell: (r) =>
+        r.unpricedPcs === 0 ? (
+          <Chp t="Terisi" tone="ok" />
+        ) : r.pricedPcs > 0 ? (
+          <span data-tip={`Sebagian belum ber-harga\n${pcsFmt(r.unpricedPcs)} pcs tanpa harga pada tanggal produksi.`}>
+            <Chp t={`Sebagian (${pcsFmt(r.unpricedPcs)})`} tone="wa" />
+          </span>
+        ) : (
+          <Chp t="Belum diisi" tone="bad" />
+        ),
+    },
+    {
+      id: 'sales',
+      label: `Sales (${cur})`,
+      tip: tipSales(cur),
+      sort: (r) => (countedOf(r, cur) > 0 ? valueOf(r, cur) : -1),
+      cell: (r) => salesCell(r, cur),
+      total: salesCell(t, cur),
+    },
+  ];
+
+  const lineCols: Col<SalesGroup>[] = [
+    { id: 'line', label: 'Line', align: 'left', sort: (r) => r.label, cell: (r) => <b>{r.label}</b>, total: 'Total' },
+    {
+      id: 'pcs',
+      label: 'Pcs (pasti)',
+      tip: TIP_PCS,
+      sort: (r) => r.pcs,
+      cell: (r) => <Bar v={r.pcs} max={maxPcsLine} />,
+      total: pcsFmt(t.pcs),
+    },
+    {
+      id: 'sales',
+      label: `Sales (${cur})`,
+      tip: tipSales(cur),
+      sort: (r) => (countedOf(r, cur) > 0 ? valueOf(r, cur) : -1),
+      cell: (r) => salesCell(r, cur),
+      total: salesCell(t, cur),
+    },
+    {
+      id: 'un',
+      label: 'Belum teralokasi',
+      tip: TIP_UNALLOC,
+      sort: (r) => r.unallocatedPcs,
+      cell: (r) => numCell(r.unallocatedPcs),
+      total: numCell(sumUnalloc(d.byLine)),
+    },
+    {
+      id: 'np',
+      label: 'Harga belum diisi',
+      tip: TIP_UNPRICED,
+      sort: (r) => r.unpricedPcs,
+      cell: (r) => numCell(r.unpricedPcs),
+      total: numCell(t.unpricedPcs),
+    },
+  ];
+
+  const periodCols = (maxPcs: number, name: string, text: (r: SalesGroup) => string): Col<SalesGroup>[] => [
+    { id: 'k', label: name, align: 'left', sort: (r) => r.key, cell: (r) => <b>{text(r)}</b>, total: 'Total' },
+    {
+      id: 'pcs',
+      label: 'Pcs (pasti)',
+      tip: TIP_PCS,
+      sort: (r) => r.pcs,
+      cell: (r) => <Bar v={r.pcs} max={maxPcs} />,
+      total: pcsFmt(t.pcs),
+    },
+    {
+      id: 'pp',
+      label: 'Pcs ber-harga',
+      tip: TIP_PRICED,
+      sort: (r) => r.pricedPcs,
+      cell: (r) => numCell(r.pricedPcs),
+      total: numCell(t.pricedPcs),
+    },
+    {
+      id: 'sales',
+      label: `Sales (${cur})`,
+      tip: tipSales(cur),
+      sort: (r) => (countedOf(r, cur) > 0 ? valueOf(r, cur) : -1),
+      cell: (r) => salesCell(r, cur),
+      total: salesCell(t, cur),
+    },
+    {
+      id: 'un',
+      label: 'Belum teralokasi',
+      tip: TIP_UNALLOC,
+      sort: (r) => r.unallocatedPcs,
+      cell: (r) => numCell(r.unallocatedPcs),
+      total: numCell(t.unallocatedPcs),
+    },
+  ];
+  const dayCols = periodCols(maxPcsDay, 'Tanggal', (r) => fd(r.key));
+  const monthCols = periodCols(maxPcsMonth, 'Bulan', (r) => monthLabel(r.key));
+
+  const views: readonly (readonly [Breakdown, string])[] = [
+    ['product', 'Produk'],
+    ['line', 'Line'],
+    ['day', 'Hari'],
+    ['month', 'Bulan'],
+  ];
+  const sub: Record<Breakdown, string> = {
+    product: 'Hanya report satu produk. Produk tanpa harga ditandai, tidak dihitung 0.',
+    line: 'Output pasti dan sisa yang belum teralokasi per line.',
+    day: 'Per tanggal produksi.',
+    month: 'Setiap bulan memakai kurs bulannya sendiri.',
+  };
 
   return (
     <>
-      <div className="page-lead">
-        <div className="act" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <label className="fld">
-            Dari
-            <input type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} />
-          </label>
-          <label className="fld">
-            Sampai
-            <input type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
-          </label>
-          <button className="btn" type="button" onClick={() => preset('mtd')}>
-            Bulan ini
-          </button>
-          <button className="btn" type="button" onClick={() => preset('lm')}>
-            Bulan lalu
-          </button>
-          <button className="btn" type="button" onClick={() => preset('30d')}>
-            30 hari
-          </button>
-          <CurrencyToggle cur={cur} onCur={setCur} />
-        </div>
-      </div>
+      {toolbar}
       {!valid && <p role="alert">Rentang tanggal tidak valid (maksimal 366 hari).</p>}
-      {rep.loading && !d && <Skeleton rows={4} />}
-      {rep.error && <LoadError error={rep.error} onRetry={rep.reload} />}
-      {d && (
+
+      <div className="sales-kpis">
+        <Kpi
+          primary
+          icon="trend"
+          label={`Sales (${cur})`}
+          value={countedOf(t, cur) > 0 ? money(valueOf(t, cur), cur) : '—'}
+          note={kpiNote(t, cur)}
+        />
+        <Kpi
+          icon="layers"
+          label={`Sales (${other})`}
+          value={countedOf(t, other) > 0 ? money(valueOf(t, other), other) : '—'}
+          note={kpiNote(t, other)}
+        />
+        <Kpi
+          icon="box"
+          label="Output (pcs)"
+          value={pcsFmt(t.pcsAll)}
+          {...(t.unallocatedPcs
+            ? {
+                note: (
+                  <span className="sk-flag wa" data-tip={TIP_UNALLOC}>
+                    {pcsFmt(t.unallocatedPcs)} belum teralokasi
+                  </span>
+                ),
+              }
+            : { note: <span>{pcsFmt(t.reportCount)} report</span> })}
+        />
+        <Kpi
+          icon="target"
+          label="Output ber-harga"
+          value={pct(t.pricedPct)}
+          meter={t.pricedPct}
+          {...(t.unpricedPcs
+            ? {
+                tone: 'wa' as const,
+                note: (
+                  <span className="sk-flag wa" data-tip={TIP_UNPRICED}>
+                    {pcsFmt(t.unpricedPcs)} pcs harga belum diisi
+                  </span>
+                ),
+              }
+            : { tone: 'ok' as const, note: <span>Semua produk sudah ber-harga</span> })}
+        />
+      </div>
+
+      {(t.unpricedPcs > 0 || d.fxMissing.length > 0 || t.mixedReportCount > 0) && (
+        <section className="sales-notes" aria-label="Catatan kelengkapan data">
+          {t.mixedReportCount > 0 && (
+            <article className="sales-note wa">
+              <div className="sn-main">
+                <Chp t="Belum teralokasi" tone="wa" />
+                <p>
+                  <b>{pcsFmt(d.unallocated.pcs)} pcs</b> dari {pcsFmt(t.mixedReportCount)} report berisi lebih dari satu produk (change
+                  model). ConMas hanya mencatat satu angka output per report, jadi nilainya tidak ditebak dan tidak masuk total. {rangeText}
+                </p>
+              </div>
+            </article>
+          )}
+          {t.unpricedPcs > 0 && (
+            <article className="sales-note bad">
+              <div className="sn-main">
+                <Chp t="Harga belum diisi" tone="bad" />
+                <p>
+                  <b>{pcsFmt(t.unpricedPcs)} pcs</b> dari {pcsFmt(unpricedProducts.length)} produk belum dihitung sebagai Sales (bukan
+                  dianggap 0).
+                </p>
+                {canEdit && (
+                  <button className="btn sn-act" type="button" onClick={onOpenMaster}>
+                    Isi harga
+                  </button>
+                )}
+              </div>
+              <details className="sales-more">
+                <summary>Lihat {pcsFmt(unpricedProducts.length)} produk</summary>
+                <ul className="sales-chips">
+                  {unpricedProducts.map((p) => {
+                    const [code, name] = splitLabel(p.label);
+                    return (
+                      <li key={p.key} tabIndex={0} data-tip={`${name || code}\n${pcsFmt(p.unpricedPcs)} pcs belum ber-harga`}>
+                        {code}
+                        <small>{pcsFmt(p.unpricedPcs)}</small>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
+            </article>
+          )}
+          {d.fxMissing.length > 0 && (
+            <article className="sales-note bad">
+              <div className="sn-main">
+                <Chp t="Kurs belum diisi" tone="bad" />
+                <p>
+                  {d.fxMissing.map((f) => `${f.currency} ${monthLabel(f.month)}`).join(', ')}. Nilai yang butuh kurs itu tidak dihitung
+                  sampai kurs diisi.
+                </p>
+                {canEdit && (
+                  <button className="btn sn-act" type="button" onClick={onOpenMaster}>
+                    Isi kurs
+                  </button>
+                )}
+              </div>
+            </article>
+          )}
+        </section>
+      )}
+
+      {d.daily.length === 0 ? (
+        <EmptyState title="Belum ada output di rentang ini" description="Ubah rentang tanggal." />
+      ) : (
         <>
-          <div className="master-kpis" style={{ marginTop: 12 }}>
-            <Kp2
-              l={`Sales (${cur})`}
-              v={money(valueOf(d.totals, cur), cur)}
-              d={missingOf(d.totals, cur) ? `${pcsFmt(missingOf(d.totals, cur))} pcs belum terkonversi` : undefined}
+          <section className="card sales-chart">
+            <header className="sales-head">
+              <div>
+                <h2>Tren harian</h2>
+                <p className="sb">
+                  {metric === 'sales'
+                    ? `Sales (${cur}) per tanggal produksi, hanya output yang pasti ke produk.`
+                    : 'Output pasti (pcs) per tanggal produksi.'}
+                </p>
+              </div>
+              <Seg
+                label="Metrik grafik"
+                value={metric}
+                items={[
+                  ['sales', `Sales ${cur}`],
+                  ['pcs', 'Output pcs'],
+                ]}
+                onPick={setMetricPick}
+              />
+            </header>
+            <TrendChart
+              points={points}
+              label={`Grafik ${metric === 'sales' ? `Sales harian (${cur})` : 'output harian (pcs)'}`}
+              formatTick={(v) => (metric === 'sales' ? (cur === 'JPY' ? '¥' : 'Rp') : '') + compactNumber(v)}
+              emptyHint={
+                metric === 'sales' ? 'Belum ada nilai Sales: harga belum diisi. Pilih "Output pcs" untuk melihat output.' : undefined
+              }
+              describe={(i) => {
+                const day = days[i];
+                if (!day) return '';
+                const r = day.row;
+                if (!r) return `${fd(day.key)}: tidak ada output`;
+                return `${fd(day.key)}: ${metric === 'sales' ? money(valueOf(r, cur), cur) : `${pcsFmt(r.pcs)} pcs`}`;
+              }}
+              renderTip={(i) => {
+                const day = days[i];
+                if (!day) return null;
+                const r = day.row;
+                if (!r)
+                  return (
+                    <>
+                      <div className="tt-title">{fd(day.key)}</div>
+                      <div className="tt-note">Tidak ada output tercatat</div>
+                    </>
+                  );
+                return (
+                  <>
+                    <div className="tt-title">{fd(r.key)}</div>
+                    <div className="tt-row" style={{ '--tt-dot': 'var(--sales-acc)' } as CSSProperties}>
+                      <span>
+                        <i />
+                        Sales ({cur})
+                      </span>
+                      <b>{countedOf(r, cur) > 0 ? money(valueOf(r, cur), cur) : '—'}</b>
+                    </div>
+                    <div className="tt-row">
+                      <span>Output pasti</span>
+                      <b>{pcsFmt(r.pcs)} pcs</b>
+                    </div>
+                    <div className="tt-row">
+                      <span>Ber-harga</span>
+                      <b>{pcsFmt(r.pricedPcs)} pcs</b>
+                    </div>
+                    {r.unallocatedPcs > 0 && (
+                      <div className="tt-row is-warn">
+                        <span>Belum teralokasi</span>
+                        <b>{pcsFmt(r.unallocatedPcs)} pcs</b>
+                      </div>
+                    )}
+                    {r.unpricedPcs > 0 && <div className="tt-note">{pcsFmt(r.unpricedPcs)} pcs belum punya harga</div>}
+                  </>
+                );
+              }}
             />
-            <Kp2
-              l={`Sales (${other})`}
-              v={money(valueOf(d.totals, other), other)}
-              d={missingOf(d.totals, other) ? `${pcsFmt(missingOf(d.totals, other))} pcs belum terkonversi` : undefined}
-            />
-            <Kp2
-              l="Output (pcs)"
-              v={pcsFmt(d.totals.pcsAll)}
-              d={d.totals.unallocatedPcs ? `${pcsFmt(d.totals.unallocatedPcs)} belum teralokasi` : undefined}
-            />
-            <Kp2
-              l="Output ber-harga"
-              v={pct(d.totals.pricedPct)}
-              d={d.totals.unpricedPcs ? `${pcsFmt(d.totals.unpricedPcs)} pcs harga belum diisi` : undefined}
-              tone={d.totals.unpricedPcs ? 'wa' : ''}
-            />
-          </div>
+          </section>
 
-          {(d.totals.unpricedPcs > 0 || d.fxMissing.length > 0 || d.totals.mixedReportCount > 0) && (
-            <section className="card" aria-label="Catatan kelengkapan data" style={{ marginTop: 12 }}>
-              {d.totals.mixedReportCount > 0 && (
-                <p>
-                  <Chp t="Belum teralokasi" tone="wa" /> {pcsFmt(d.unallocated.pcs)} pcs dari {pcsFmt(d.totals.mixedReportCount)} report
-                  dengan lebih dari satu produk (change model). Data ConMas hanya punya satu angka output per report, jadi nilainya tidak
-                  ditebak dan tidak masuk total di atas.{' '}
-                  {(() => {
-                    const lo = cur === 'JPY' ? d.unallocated.jpyMin : d.unallocated.idrMin;
-                    const hi = cur === 'JPY' ? d.unallocated.jpyMax : d.unallocated.idrMax;
-                    const incomplete = cur === 'JPY' ? d.unallocated.jpyIncomplete : d.unallocated.idrIncomplete;
-                    if (lo === null || hi === null) return 'Rentang nilai belum bisa dihitung (harga atau kurs belum lengkap).';
-                    return `Rentang nilainya ${money(lo, cur)} – ${money(hi, cur)}${incomplete ? ' (belum lengkap: ada produk tanpa harga/kurs)' : ''}.`;
-                  })()}
-                </p>
-              )}
-              {d.totals.unpricedPcs > 0 && (
-                <p>
-                  <Chp t="Harga belum diisi" tone="bad" /> {pcsFmt(d.totals.unpricedPcs)} pcs belum dihitung sebagai Sales (bukan dianggap
-                  0):{' '}
-                  {d.byProduct
-                    .filter((p) => p.unpricedPcs > 0)
-                    .map((p) => p.label)
-                    .join(', ')}
-                  .
-                </p>
-              )}
-              {d.fxMissing.length > 0 && (
-                <p>
-                  <Chp t="Kurs belum diisi" tone="bad" /> {d.fxMissing.map((f) => `${f.currency} ${monthLabel(f.month)}`).join(', ')}. Nilai
-                  yang butuh kurs itu tidak dihitung sampai kurs diisi.
-                </p>
-              )}
-            </section>
-          )}
-
-          {d.daily.length === 0 ? (
-            <EmptyState title="Belum ada output di rentang ini" description="Ubah rentang tanggal." />
-          ) : (
-            <>
-              <Sec t="Tren harian" s={`Sales (${cur}) per tanggal produksi — hanya output yang bisa diatribusikan pasti ke produk`} />
-              <section className="card">
-                <LineChart
-                  series={[{ d: d.daily.map((x) => valueOf(x, cur)), c: 'var(--acc)', w: 2 }]}
-                  labels={dailyLabels}
-                  al={`Sales harian (${cur})`}
+          <section className="card np sales-break">
+            <header className="sales-head pad">
+              <div>
+                <h2>Rincian</h2>
+                <p className="sb">{sub[view]}</p>
+              </div>
+              <div className="hub-tabs sales-seg" role="tablist" aria-label="Rincian per">
+                {views.map(([k, text]) => (
+                  <button
+                    key={k}
+                    className="hub-tab"
+                    type="button"
+                    role="tab"
+                    id={`sales-tab-${k}`}
+                    aria-selected={view === k}
+                    aria-controls="sales-panel"
+                    onClick={() => setView(k)}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </header>
+            <div id="sales-panel" role="tabpanel" aria-labelledby={`sales-tab-${view}`}>
+              {view === 'product' && (
+                <DataTable
+                  key="product"
+                  rows={d.byProduct}
+                  cols={productCols}
+                  rowKey={(r) => r.key}
+                  initialSort={{ id: 'pcs', dir: 'desc' }}
+                  searchText={(r) => r.label}
+                  searchLabel="Cari produk atau CL No"
+                  unit="produk"
+                  emptyText="Tidak ada produk yang cocok."
                 />
-              </section>
-              <Tcard
-                title="Per bulan"
-                sub="Setiap bulan memakai kurs bulannya sendiri"
-                head={['Bulan', 'Pcs (pasti)', 'Pcs ber-harga', `Sales (${cur})`, 'Belum teralokasi (pcs)']}
-                rows={d.monthly.map((m) => [
-                  monthLabel(m.key),
-                  pcsFmt(m.pcs),
-                  pcsFmt(m.pricedPcs),
-                  money(valueOf(m, cur), cur),
-                  pcsFmt(m.unallocatedPcs),
-                ])}
-              />
-              <Tcard
-                title="Per hari"
-                head={['Tanggal', 'Pcs (pasti)', 'Pcs ber-harga', `Sales (${cur})`, 'Belum teralokasi (pcs)']}
-                rows={d.daily.map((m) => [
-                  fd(m.key),
-                  pcsFmt(m.pcs),
-                  pcsFmt(m.pricedPcs),
-                  money(valueOf(m, cur), cur),
-                  pcsFmt(m.unallocatedPcs),
-                ])}
-              />
-              <Tcard
-                title="Per produk"
-                sub="Hanya report satu produk. Produk tanpa harga ditandai, tidak dihitung 0."
-                head={['Produk (CL No)', 'Pcs', 'Harga', `Sales (${cur})`]}
-                rows={d.byProduct.map((p) => [
-                  p.label,
-                  pcsFmt(p.pcs),
-                  p.unpricedPcs > 0 ? (
-                    <Chp
-                      key="x"
-                      t={p.pricedPcs > 0 ? `Sebagian belum diisi (${pcsFmt(p.unpricedPcs)} pcs)` : 'Harga belum diisi'}
-                      tone="bad"
-                    />
-                  ) : (
-                    'Terisi'
-                  ),
-                  p.pricedPcs > 0 ? money(valueOf(p, cur), cur) : '—',
-                ])}
-              />
-              <Tcard
-                title="Per line"
-                head={['Line', 'Pcs (pasti)', `Sales (${cur})`, 'Belum teralokasi (pcs)', 'Harga belum diisi (pcs)']}
-                rows={d.byLine.map((l) => [
-                  l.label,
-                  pcsFmt(l.pcs),
-                  money(valueOf(l, cur), cur),
-                  pcsFmt(l.unallocatedPcs),
-                  pcsFmt(l.unpricedPcs),
-                ])}
-              />
-            </>
-          )}
-          <p className="sb">
-            {siteName(location)} · Sales = output_actual (net) × harga per pcs pada tanggal produksi. Nilai {siteName(location)} adalah
-            pendapatan; tidak dijumlahkan dengan lokasi lain.
-          </p>
+              )}
+              {view === 'line' && (
+                <DataTable
+                  key="line"
+                  rows={d.byLine}
+                  cols={lineCols}
+                  rowKey={(r) => r.key}
+                  initialSort={{ id: 'pcs', dir: 'desc' }}
+                  searchText={(r) => r.label}
+                  searchLabel="Cari line"
+                  unit="line"
+                  emptyText="Tidak ada line yang cocok."
+                />
+              )}
+              {view === 'day' && (
+                <DataTable
+                  key="day"
+                  rows={d.daily}
+                  cols={dayCols}
+                  rowKey={(r) => r.key}
+                  initialSort={{ id: 'k', dir: 'asc' }}
+                  unit="hari"
+                />
+              )}
+              {view === 'month' && (
+                <DataTable
+                  key="month"
+                  rows={d.monthly}
+                  cols={monthCols}
+                  rowKey={(r) => r.key}
+                  initialSort={{ id: 'k', dir: 'asc' }}
+                  unit="bulan"
+                />
+              )}
+            </div>
+          </section>
         </>
       )}
+      <p className="sb">
+        {siteName(location)} · Sales = output_actual (net) × harga per pcs pada tanggal produksi. Nilai {siteName(location)} adalah
+        pendapatan; tidak dijumlahkan dengan lokasi lain.
+      </p>
     </>
   );
 }
@@ -488,7 +917,7 @@ export function Sales() {
         <Tabs tab={tab} onTab={setTab} />
       </PageLead>
       {tab === 'report' ? (
-        <ReportView location={location} />
+        <ReportView location={location} canEdit={access.config.canEdit} onOpenMaster={() => setTab('master')} />
       ) : (
         <MasterView canEdit={access.config.canEdit} location={location} today={today} />
       )}

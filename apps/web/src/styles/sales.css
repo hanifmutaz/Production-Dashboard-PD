@@ -1,0 +1,128 @@
+/* ---- Halaman Sales: filter, KPI, catatan data, grafik tren, tabel rincian ---- */
+:root{--sales-acc:var(--action-fill,var(--acc))}
+
+/* Filter */
+.sales-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 18px;margin-bottom:14px;padding:12px 16px;background:var(--pan);border:1px solid var(--bd);border-radius:16px}
+.sales-range{display:flex;align-items:flex-end;gap:8px}
+.sales-range .fld input{min-height:38px}
+.sales-range-sep{align-self:center;padding-top:18px;color:var(--dim)}
+.sales-bar-end{margin-left:auto}
+.sales-seg{flex:none}
+.sales-seg .hub-tab{min-height:34px;padding:0 14px;font-size:12px;font-weight:700;white-space:nowrap}
+.sales-seg .hub-tab[aria-pressed="true"],.sales-seg .hub-tab[aria-selected="true"]{background:var(--action-fill,var(--sales-acc));color:var(--action-ink,var(--on))}
+
+/* KPI */
+.sales-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.sales-kpi{container-type:inline-size;min-width:0;padding:16px 18px 14px;background:var(--pan);border:1px solid var(--bd);border-radius:18px;box-shadow:var(--surface-shadow)}
+.sales-kpi.primary{border-color:color-mix(in srgb,var(--sales-acc) 38%,var(--bd));background:linear-gradient(160deg,color-mix(in srgb,var(--sales-acc) 9%,var(--pan)),var(--pan) 62%)}
+.sk-head{display:flex;align-items:center;gap:9px;color:var(--dim)}
+.sk-ic{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--act);color:var(--sales-acc)}
+.sk-label{font-size:11px;font-weight:650;letter-spacing:.8px;text-transform:uppercase}
+.sales-kpi .sk-value{margin:12px 0 8px;font-size:clamp(18px,11.5cqi,32px);line-height:1.1;white-space:nowrap}
+.sk-meter{height:6px;margin:0 0 9px;border-radius:99px;background:var(--act);overflow:hidden}
+.sk-meter i{display:block;height:100%;border-radius:inherit;background:var(--sales-acc);transition:width .4s cubic-bezier(.2,.7,.2,1)}
+.sales-kpi.wa .sk-meter i{background:var(--wa)}
+.sales-kpi.ok .sk-meter i{background:var(--ok)}
+.sk-note{min-height:1.5em;font-size:12px;line-height:1.5;color:var(--dim)}
+.sk-flag{display:inline-flex;align-items:center;gap:6px;font-weight:650;cursor:help}
+.sk-flag::before{content:"";flex:none;width:7px;height:7px;border-radius:2px;background:currentColor}
+.sk-flag.wa{color:var(--wa)}
+.sk-flag.bad{color:var(--bad);cursor:default}
+
+/* Catatan kelengkapan data */
+.sales-notes{display:grid;gap:10px;margin-bottom:14px}
+.sales-note{padding:12px 16px;border:1px solid color-mix(in srgb,var(--wa) 32%,var(--bd));border-left:4px solid var(--wa);border-radius:14px;background:color-mix(in srgb,var(--wa) 7%,var(--pan))}
+.sales-note.bad{border-color:color-mix(in srgb,var(--bad) 32%,var(--bd));border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 6%,var(--pan))}
+.sn-main{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.sn-main p{flex:1 1 320px;margin:0;font-size:13px;line-height:1.55;color:var(--tx)}
+.sn-act{min-height:34px}
+.sales-more summary{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;font-weight:700;color:var(--sales-acc);cursor:pointer;list-style:none}
+.sales-more summary::-webkit-details-marker{display:none}
+.sales-more summary::before{content:"";width:0;height:0;border:4px solid transparent;border-left:6px solid currentColor;border-right:0;transition:transform .15s}
+.sales-more[open] summary::before{transform:rotate(90deg)}
+.sales-more summary:focus-visible{outline:2px solid var(--sales-acc);outline-offset:3px;border-radius:4px}
+.sales-chips{display:flex;flex-wrap:wrap;gap:6px;max-height:172px;margin:10px 0 2px;padding:2px;list-style:none;overflow:auto}
+.sales-chips li{display:inline-flex;align-items:center;gap:7px;padding:4px 9px;border:1px solid var(--bd);border-radius:8px;background:var(--pan);font-size:12px;font-weight:650;font-variant-numeric:tabular-nums;cursor:default}
+.sales-chips li:focus-visible{outline:2px solid var(--sales-acc);outline-offset:1px}
+.sales-chips small{font-size:11px;font-weight:600;color:var(--dim)}
+
+/* Kartu grafik dan rincian: tidak ikut terangkat saat di-hover (mengganggu saat membaca tabel/grafik) */
+.card.sales-chart,.card.sales-break{margin-bottom:14px}
+.card.sales-chart:hover,.card.sales-break:hover{transform:none;box-shadow:var(--surface-shadow)}
+.sales-chart{padding:16px 18px 10px}
+.sales-break{overflow:hidden}
+.sales-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 16px;margin-bottom:10px}
+.sales-head.pad{margin:0;padding:16px 18px 12px}
+.sales-head h2{margin:0;font-size:15px}
+.card .sales-head .sb{margin:2px 0 0}
+
+/* Grafik tren */
+.trend-chart{position:relative;border-radius:12px;outline:none}
+.trend-chart:focus-visible{outline:2px solid var(--sales-acc);outline-offset:2px}
+.trend-chart svg{display:block;touch-action:pan-y}
+.tc-grid{stroke:var(--bd);stroke-dasharray:3 4}
+.tc-base{stroke:var(--sb)}
+.tc-tick,.tc-x{fill:var(--dim);font-size:11px}
+.tc-x.on{fill:var(--tx);font-weight:700}
+.tc-bar{fill:var(--sales-acc);opacity:.78;transition:opacity .12s}
+.tc-bar.on{opacity:1}
+.tc-hover{fill:color-mix(in srgb,var(--sales-acc) 11%,transparent)}
+.tc-empty{fill:var(--dim);font-size:13px}
+@media(prefers-reduced-motion:no-preference){
+ .tc-bar{transform-box:fill-box;transform-origin:50% 100%;animation:tc-grow .5s cubic-bezier(.2,.7,.2,1) both}
+}
+@keyframes tc-grow{from{transform:scaleY(.04)}}
+
+/* Tabel data */
+.dt-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px 12px}
+.dt-search{display:flex;flex:1 1 220px;align-items:center;gap:8px;max-width:340px;padding:0 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--dim)}
+.dt-search:focus-within{border-color:var(--sales-acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--sales-acc) 18%,transparent)}
+.dt-search input{flex:1;min-width:0;min-height:36px;padding:0;border:0;border-radius:0;background:transparent;color:var(--tx);font-size:13px}
+#root .dt-search input:focus-visible{outline:none}
+.dt-count{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dt-scroll{overflow:auto;border-top:1px solid var(--bd);outline:none}
+.dt-scroll:focus-visible{outline:2px solid var(--sales-acc);outline-offset:-2px}
+.dt table{width:100%;min-width:560px;border-collapse:separate;border-spacing:0}
+.dt th{position:sticky;top:0;z-index:2;padding:0;background:var(--pan)}
+.dt th:first-child{z-index:3}
+.dt-sort{display:flex;align-items:center;justify-content:flex-end;gap:5px;width:100%;padding:11px 14px;border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;white-space:nowrap;cursor:pointer}
+.dt-left .dt-sort{justify-content:flex-start}
+.dt-sort:hover{color:var(--tx)}
+.dt-sort:focus-visible{outline:2px solid var(--sales-acc);outline-offset:-3px;border-radius:6px}
+.dt-has-tip{text-decoration:underline dotted;text-decoration-color:color-mix(in srgb,var(--dim) 55%,transparent);text-underline-offset:4px}
+.dt-arrow{flex:none;width:9px;font-size:8px;font-style:normal;text-align:center;opacity:0}
+.dt-arrow::before{content:"↕"}
+.dt-arrow.asc::before{content:"▲"}
+.dt-arrow.desc::before{content:"▼"}
+.dt-sort:hover .dt-arrow{opacity:.45}
+.dt-arrow.asc,.dt-arrow.desc{opacity:1!important;color:var(--sales-acc)}
+.dt-left{text-align:left}
+.dt-right{text-align:right}
+.dt td{font-variant-numeric:tabular-nums}
+.dt tbody tr:hover td,.dt tbody tr:hover td:first-child{background:color-mix(in srgb,var(--sales-acc) 6%,var(--pan))}
+.dt tfoot td{position:sticky;bottom:0;z-index:2;border-top:1px solid var(--bd);border-bottom:0;background:var(--pan);font-weight:750}
+.dt tfoot td:first-child{z-index:3}
+.dt .dt-empty td{position:static;height:96px;color:var(--dim);font-weight:500;text-align:center}
+.pcell{display:grid;gap:1px;max-width:340px}
+.pcell b{font-weight:700}
+.pcell small{overflow:hidden;font-size:11.5px;font-weight:500;color:var(--dim);text-overflow:ellipsis}
+.cellbar{position:relative;display:block;min-width:132px}
+.cellbar::before{content:"";position:absolute;inset:2px 0 2px auto;width:var(--w);border-radius:6px;background:color-mix(in srgb,var(--sales-acc) 15%,transparent)}
+.cellbar b{position:relative;display:block;padding:3px 8px;font-weight:650;text-align:right}
+.dim0{color:var(--dim);opacity:.75;font-weight:500}
+
+@media(max-width:1100px){.sales-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){
+ .sales-bar{padding:12px}
+ .sales-bar-end{margin-left:0}
+ .sales-range{width:100%}
+ .sales-range .fld{flex:1}
+ .sales-range .fld input{width:100%}
+}
+@media(max-width:520px){
+ .sales-kpis{gap:8px}
+ .sales-kpi{padding:12px 14px}
+ .sales-head.pad,.dt-bar{padding-inline:14px}
+ .cellbar{min-width:96px}
+ .dt table{min-width:480px}
+}

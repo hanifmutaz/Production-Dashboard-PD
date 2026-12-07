@@ -69,7 +69,7 @@ export function Login() {
                 className="ib"
                 id="login-theme"
                 type="button"
-                title={themeLabel}
+                data-tip={themeLabel}
                 aria-label={`Ganti ke ${themeLabel.toLowerCase()}`}
                 onClick={() => {
                   toggleTheme();

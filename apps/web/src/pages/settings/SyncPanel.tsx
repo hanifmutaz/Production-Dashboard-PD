@@ -161,7 +161,7 @@ export function SyncPanel() {
                   <td>{senderState(s)}</td>
                   <td>{when(s.lastAccepted)}</td>
                   <td>{when(s.lastPolled)}</td>
-                  <td title={s.window.missing.join(', ')}>
+                  <td data-tip={s.window.missing.join(', ')}>
                     {s.window.missing.length} dari {s.window.days} hari
                   </td>
                   <td>{s.rejectedCount}</td>

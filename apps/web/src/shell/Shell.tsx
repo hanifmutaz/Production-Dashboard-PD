@@ -65,7 +65,7 @@ function Item({ c, current }: { readonly c: NavItem; readonly current: string })
   const { allowed } = useAuth();
   if (!allowed(c.id)) return null;
   return (
-    <a className="it" href={`#${c.id}`} title={c.t} aria-label={c.t} {...(c.id === current ? { 'aria-current': 'page' as const } : {})}>
+    <a className="it" href={`#${c.id}`} data-tip={c.t} aria-label={c.t} {...(c.id === current ? { 'aria-current': 'page' as const } : {})}>
       <Icon name={c.ic} />
       <span className="lbl">{c.t}</span>
     </a>
@@ -142,7 +142,7 @@ export function Shell({ route, children }: { readonly route: Route; readonly chi
             type="button"
             id="collapse"
             aria-label={railLabel}
-            title={railLabel}
+            data-tip={railLabel}
             aria-controls="side"
             aria-expanded={!rail}
             onClick={() => saveRail(!rail)}
@@ -181,7 +181,7 @@ export function Shell({ route, children }: { readonly route: Route; readonly chi
                           type="button"
                           data-g={k}
                           aria-expanded={op}
-                          title={siteName(k)}
+                          data-tip={siteName(k)}
                           aria-label={siteName(k)}
                           onClick={() => onGroup(k)}
                         >
@@ -234,7 +234,7 @@ export function Shell({ route, children }: { readonly route: Route; readonly chi
               className="ib"
               id="theme"
               type="button"
-              title={themeLabel}
+              data-tip={themeLabel}
               aria-label={`Ganti ke ${themeLabel.toLowerCase()}`}
               onClick={() => {
                 toggleTheme();
@@ -247,7 +247,7 @@ export function Shell({ route, children }: { readonly route: Route; readonly chi
               className="ib"
               id="fullscreen"
               type="button"
-              title={fullLabel}
+              data-tip={fullLabel}
               aria-label={fullLabel}
               aria-pressed={full}
               onClick={() => {

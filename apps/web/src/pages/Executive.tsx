@@ -270,7 +270,7 @@ export function Executive() {
     <div className="exec-row-progress">
       <span className="exec-progress-caption">{label}</span>
       {progress(percent) ?? <span aria-hidden="true"></span>}
-      <strong className={achievementBand(percent)} title={achievementLabel(percent)}>
+      <strong className={achievementBand(percent)} data-tip={achievementLabel(percent)}>
         {pct(percent)}
       </strong>
     </div>
@@ -374,7 +374,7 @@ export function Executive() {
                             className="btn exec-edit"
                             type="button"
                             data-edit={row.key}
-                            title={`Edit target ${row.name}`}
+                            data-tip={`Edit target ${row.name}`}
                             aria-controls={`exec-editor-row-${row.key}`}
                             aria-expanded={editing}
                             aria-label={`Edit target ${row.name}`}

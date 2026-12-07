@@ -387,7 +387,7 @@ export function Master({ site }: { readonly site: string }) {
                 <i className="master-chart-key plan"></i>Plan <b>{d ? fmt(d.output_plan) : '—'}</b>
               </span>
               {dayPct === null ? null : (
-                <span className={`master-chart-pct ${band(dayPct)}`} title={achievementLabel(dayPct, kpi)}>
+                <span className={`master-chart-pct ${band(dayPct)}`} data-tip={achievementLabel(dayPct, kpi)}>
                   {P(dayPct)}%
                 </span>
               )}
