@@ -15,3 +15,4 @@ export * from './workProgress.js';
 export * from './noOutputReason.js';
 export * from './cycleTime.js';
 export * from './sales.js';
+export * from './salesImport.js';

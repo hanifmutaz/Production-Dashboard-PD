@@ -1,5 +1,5 @@
 import { Router, type RequestHandler } from 'express';
-import { eachDate } from '@v3/shared';
+import { eachDate, SALES_IMPORT_MAX_PRICE, SALES_IMPORT_MAX_RATE, SALES_IMPORT_MAX_ROWS } from '@v3/shared';
 import { z } from 'zod';
 import { canSeeLocation, principalOf, requireCentralScope, requirePermission } from '../../http/auth.js';
 import { AppError, forbidden, parseInput } from '../../http/errors.js';
@@ -35,6 +35,56 @@ const fxBody = z.object({
   rateToJpy: z.number().positive().finite().max(1e9),
   version: versionField,
 });
+
+const priceImportBody = z.object({
+  location: tempat,
+  apply: z.boolean().default(false),
+  rows: z
+    .array(
+      z.object({
+        clNo: z.string().trim().min(1).max(60),
+        currency,
+        price: z.number().positive().finite().max(SALES_IMPORT_MAX_PRICE),
+        effectiveFrom: isoDate,
+      }),
+    )
+    .min(1)
+    .max(SALES_IMPORT_MAX_ROWS),
+});
+
+const fxImportBody = z.object({
+  apply: z.boolean().default(false),
+  rows: z
+    .array(
+      z.object({
+        currency: currency.refine((c) => c !== 'JPY', 'JPY adalah mata uang dasar (selalu 1)'),
+        year: z.number().int().min(2000).max(2100),
+        month: z.number().int().min(1).max(12),
+        rateToJpy: z.number().positive().finite().max(SALES_IMPORT_MAX_RATE),
+      }),
+    )
+    .min(1)
+    .max(SALES_IMPORT_MAX_ROWS),
+});
+
+interface PriceImportItem {
+  readonly clNo: string;
+  readonly effectiveFrom: string;
+  readonly currency: string;
+  readonly price: number;
+  readonly status: 'create' | 'unchanged' | 'error';
+  readonly message?: string;
+}
+
+interface FxImportItem {
+  readonly currency: string;
+  readonly year: number;
+  readonly month: number;
+  readonly after: number;
+  readonly before?: number;
+  readonly status: 'create' | 'update' | 'unchanged' | 'error';
+  readonly message?: string;
+}
 
 /**
  * Semua endpoint Sales: izin sales.view + irisan (cakupan akun ∩ lokasi aktif) tidak kosong, dicek di server.
@@ -176,6 +226,136 @@ export function salesRoutes(svc: SalesService, repo: SalesRepository, pool: DbPo
         return saved;
       });
       res.json({ data: row, status: 'ok' });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /**
+   * Impor harga sekaligus. apply=false → pratinjau (tidak menulis apa pun); apply=true → tulis baris 'create' dalam satu transaksi.
+   * Riwayat tidak pernah ditimpa: tanggal berlaku yang sudah ada dengan nilai berbeda = galat; nilai sama = dilewati.
+   */
+  r.post('/prices/import', ...edit, async (req, res, next) => {
+    try {
+      const b = parseInput(priceImportBody, req.body);
+      const result = await withTransaction(pool, async (tx) => {
+        const codes = [...new Set(b.rows.map((x) => x.clNo))];
+        const marks = codes.map((_, i) => `$${i + 2}`).join(', ');
+        const existing = await tx.query(
+          `SELECT cl_no, currency, price, effective_from FROM product_prices WHERE location = $1 AND cl_no IN (${marks})`,
+          [b.location, ...codes],
+        );
+        const history = new Map<string, { currency: string; price: number; effectiveFrom: string }[]>();
+        for (const x of existing.rows) {
+          const k = String(x['cl_no']);
+          history.set(k, [
+            ...(history.get(k) ?? []),
+            { currency: String(x['currency']), price: Number(x['price']), effectiveFrom: String(x['effective_from']) },
+          ]);
+        }
+        const seen = new Set<string>();
+        const items: PriceImportItem[] = [];
+        const writes: typeof b.rows = [];
+        for (const row of b.rows) {
+          const base = { clNo: row.clNo, effectiveFrom: row.effectiveFrom, currency: row.currency, price: row.price };
+          const key = `${row.clNo}|${row.effectiveFrom}`;
+          if (seen.has(key)) {
+            items.push({ ...base, status: 'error', message: 'Muncul lebih dari sekali dengan tanggal berlaku yang sama.' });
+            continue;
+          }
+          seen.add(key);
+          const rows = history.get(row.clNo) ?? [];
+          const exact = rows.find((h) => h.effectiveFrom === row.effectiveFrom);
+          if (exact) {
+            items.push(
+              exact.currency === row.currency && exact.price === row.price
+                ? { ...base, status: 'unchanged', message: 'Sudah ada dengan nilai yang sama.' }
+                : {
+                    ...base,
+                    status: 'error',
+                    message: `Sudah ada harga ${exact.price} ${exact.currency} pada tanggal ini. Riwayat tidak ditimpa: pakai tanggal berlaku lain.`,
+                  },
+            );
+            continue;
+          }
+          const inForce = rows
+            .filter((h) => h.effectiveFrom < row.effectiveFrom)
+            .sort((a, c) => c.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+          if (inForce && inForce.currency === row.currency && inForce.price === row.price) {
+            items.push({ ...base, status: 'unchanged', message: `Harga yang sama sudah berlaku sejak ${inForce.effectiveFrom}.` });
+            continue;
+          }
+          items.push({ ...base, status: 'create' });
+          writes.push(row);
+        }
+        const count = (st: PriceImportItem['status']) => items.filter((i) => i.status === st).length;
+        const summary = { create: count('create'), unchanged: count('unchanged'), error: count('error') };
+        if (b.apply) {
+          for (const w of writes) {
+            try {
+              await tx.query(
+                `INSERT INTO product_prices (location, cl_no, currency, price, effective_from, created_by) VALUES ($1, $2, $3, $4, $5, $6)`,
+                [b.location, w.clNo, w.currency, w.price, w.effectiveFrom, req.principal?.id ?? null],
+              );
+            } catch (err) {
+              if (isUniqueViolation(err))
+                throw new AppError(409, 'PRICE_EXISTS', 'Data berubah saat impor berjalan. Ulangi pratinjau lalu terapkan lagi.');
+              throw err;
+            }
+          }
+          await recordAudit(tx, req, { action: 'sales.price.import', target: b.location, detail: summary });
+        }
+        return { applied: b.apply, summary, items };
+      });
+      res.json({ data: result, status: 'ok' });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Impor kurs bulanan sekaligus. Kurs yang sudah ada diperbarui (versi naik, tercatat di audit); nilai sama dilewati. */
+  r.post('/fx/import', ...edit, async (req, res, next) => {
+    try {
+      const b = parseInput(fxImportBody, req.body);
+      const userId = req.principal?.id ?? null;
+      const result = await withTransaction(pool, async (tx) => {
+        const currencies = [...new Set(b.rows.map((x) => x.currency))];
+        const marks = currencies.map((_, i) => `$${i + 1}`).join(', ');
+        const existing = await tx.query(`SELECT currency, year, month, rate_to_jpy FROM fx_rates WHERE currency IN (${marks})`, currencies);
+        const before = new Map(existing.rows.map((x) => [`${x['currency']}|${x['year']}|${x['month']}`, Number(x['rate_to_jpy'])]));
+        const seen = new Set<string>();
+        const items: FxImportItem[] = [];
+        const writes: typeof b.rows = [];
+        for (const row of b.rows) {
+          const key = `${row.currency}|${row.year}|${row.month}`;
+          const base = { currency: row.currency, year: row.year, month: row.month, after: row.rateToJpy };
+          if (seen.has(key)) {
+            items.push({ ...base, status: 'error', message: 'Muncul lebih dari sekali.' });
+            continue;
+          }
+          seen.add(key);
+          const old = before.get(key);
+          if (old === undefined) items.push({ ...base, status: 'create' });
+          else if (old === row.rateToJpy) items.push({ ...base, status: 'unchanged', before: old });
+          else items.push({ ...base, status: 'update', before: old });
+          if (old !== row.rateToJpy) writes.push(row);
+        }
+        const count = (st: FxImportItem['status']) => items.filter((i) => i.status === st).length;
+        const summary = { create: count('create'), update: count('update'), unchanged: count('unchanged'), error: count('error') };
+        if (b.apply) {
+          for (const w of writes) {
+            await tx.query(
+              `INSERT INTO fx_rates (currency, year, month, rate_to_jpy, updated_by) VALUES ($1, $2, $3, $4, $5)
+               ON CONFLICT (currency, year, month) DO UPDATE SET rate_to_jpy = EXCLUDED.rate_to_jpy, updated_by = EXCLUDED.updated_by,
+                 version = fx_rates.version + 1, updated_at = now()`,
+              [w.currency, w.year, w.month, w.rateToJpy, userId],
+            );
+          }
+          await recordAudit(tx, req, { action: 'sales.fx.import', target: 'fx_rates', detail: summary });
+        }
+        return { applied: b.apply, summary, items };
+      });
+      res.json({ data: result, status: 'ok' });
     } catch (e) {
       next(e);
     }

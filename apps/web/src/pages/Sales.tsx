@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth';
 import { addD, addM, lastOfMonth } from '../lib/dates';
 import { MON, fd, pct } from '../lib/format';
 import { money, pcsFmt, unitPrice, useSalesAccess, type Cur, type FxRow, type PriceRow, type SalesReportData } from '../lib/sales';
+import { SalesImport } from './SalesImport';
 import { siteName } from '../lib/sites';
 import { useApi } from '../lib/useApi';
 
@@ -352,6 +353,19 @@ function MasterView({ canEdit, location, today }: { readonly canEdit: boolean; r
           <p className="sb">
             Harga dengan tanggal berlaku di masa lalu ikut mengubah angka Sales periode itu. Setiap penambahan tercatat di audit log.
           </p>
+          <SalesImport
+            kind="price"
+            location={location}
+            today={today}
+            products={unpriced.map((p) => ({
+              clNo: p.key,
+              name: p.label.includes(' · ') ? p.label.split(' · ').slice(1).join(' · ') : undefined,
+            }))}
+            onApplied={() => {
+              prices.reload();
+              missingReport.reload();
+            }}
+          />
         </section>
       )}
       {prices.loading && !prices.data && <Skeleton rows={3} />}
@@ -391,6 +405,17 @@ function MasterView({ canEdit, location, today }: { readonly canEdit: boolean; r
           </select>
         </label>
         {fx.error && <LoadError error={fx.error} onRetry={fx.reload} />}
+        {canEdit && (
+          <SalesImport
+            kind="fx"
+            year={year}
+            existing={new Map((fx.data ?? []).filter((r) => r.currency === 'IDR').map((r) => [r.month, r.rateToJpy]))}
+            onApplied={() => {
+              fx.reload();
+              missingReport.reload();
+            }}
+          />
+        )}
         <div className="tw">
           <table>
             <thead>
