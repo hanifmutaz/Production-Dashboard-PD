@@ -905,12 +905,21 @@ export function Sales() {
   const [tab, setTab] = useState<'report' | 'master'>('report');
   const today = me?.today ?? new Date().toISOString().slice(0, 10);
 
-  if (access.state === 'loading' || access.state === 'idle') return <Skeleton rows={4} />;
+  if (access.state === 'loading' || access.state === 'idle')
+    return (
+      <div className="page">
+        <Skeleton rows={4} />
+      </div>
+    );
   if (access.state === 'none' || !access.config)
-    return <EmptyState title="Sales tidak tersedia" description="Akun ini tidak punya akses Sales untuk lokasi yang aktif." />;
+    return (
+      <div className="page">
+        <EmptyState title="Sales tidak tersedia" description="Akun ini tidak punya akses Sales untuk lokasi yang aktif." />
+      </div>
+    );
   const location = access.config.locations[0] ?? 'internal';
   return (
-    <>
+    <div className="page">
       <PageLead
         note={`Sales ${siteName(location)}: output × harga per pcs, dikonversi ke Yen pusat. Angka tidak ditebak: report change model dan produk tanpa harga ditampilkan terpisah.`}
       >
@@ -921,6 +930,6 @@ export function Sales() {
       ) : (
         <MasterView canEdit={access.config.canEdit} location={location} today={today} />
       )}
-    </>
+    </div>
   );
 }
