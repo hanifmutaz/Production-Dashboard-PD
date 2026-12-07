@@ -27,6 +27,9 @@ import { ReportingService, type Clock } from './modules/reporting/reportingServi
 import { reportingRoutes } from './modules/reporting/routes.js';
 import { lineNotesRoutes } from './modules/lineNotes/routes.js';
 import { planningRoutes } from './modules/planning/routes.js';
+import { salesRoutes } from './modules/sales/routes.js';
+import { SalesRepository } from './modules/sales/salesRepository.js';
+import { SalesService } from './modules/sales/salesService.js';
 import { settingsRoutes } from './modules/settings/routes.js';
 import { SettingsService } from './modules/settings/settingsService.js';
 import { SnapshotRepository } from './modules/sync/day.js';
@@ -192,6 +195,11 @@ export function createApp(deps: AppDeps): Express {
     planningRoutes(deps.dashboard, (site, year, month) => executive.getCalendar(site as Tempat, year, month)),
   );
   app.use('/api/v3/line-notes', lineNotesRoutes(deps.dashboard, deps.clock ?? Date.now));
+  // Sales: harga & omzet sensitif. Instance subcont (LOCAL_SITE) tidak memasang route ini sama sekali.
+  if (!deps.localSite) {
+    const salesRepo = new SalesRepository(deps.dashboard);
+    app.use('/api/v3/sales', salesRoutes(new SalesService(salesRepo, conmasRepo, linesRepo), salesRepo, deps.dashboard));
+  }
   app.use('/api/v3/settings', settingsRoutes(deps.dashboard, settingsService));
   app.use(
     '/api/v3/sync-control',

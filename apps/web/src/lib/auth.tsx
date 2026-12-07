@@ -36,6 +36,8 @@ export function allowedRoute(me: Me | null, r: string): boolean {
   )
     return false;
   if (r === 'export' && !me.permissions.includes('export.run')) return false;
+  // Sales berdiri sendiri: izin sales.view (bukan numpang dashboard.view). Server tetap yang memutuskan.
+  if (r === 'sales') return me.permissions.includes('sales.view') && (!me.menus.length || me.menus.includes('sales'));
   if (r !== 'settings' && !me.permissions.includes('dashboard.view')) return false;
   if (!me.menus.length) return true;
   return me.menus.some((m) => r === m || (['master', 'stoptime', 'monitoring-output', 'line'].includes(m) && r.startsWith(`${m}-`)));

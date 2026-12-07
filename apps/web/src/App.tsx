@@ -12,6 +12,7 @@ import { Lines } from './pages/Lines';
 import { Login } from './pages/Login';
 import { Master } from './pages/Master';
 import { Monitoring } from './pages/Monitoring';
+import { Sales } from './pages/Sales';
 import { Settings } from './pages/settings/Settings';
 import { Stoptime } from './pages/Stoptime';
 import { MENU_OPTIONS } from './pages/settings/spec';
@@ -137,6 +138,9 @@ export function App() {
       );
     case 'export':
       page = <Export />;
+      break;
+    case 'sales':
+      page = <Sales />;
       break;
     case 'settings':
       page = <Settings />;

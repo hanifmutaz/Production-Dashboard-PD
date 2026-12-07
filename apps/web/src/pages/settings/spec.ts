@@ -287,6 +287,7 @@ export const MENU_OPTIONS: readonly (readonly [string, string])[] = [
   ['line', 'Line Monitoring'],
   ['stoptime', 'Stoptime'],
   ['export', 'Export Data'],
+  ['sales', 'Sales'],
   ['settings', 'Settings (lihat)'],
 ];
 

@@ -777,6 +777,8 @@ const PERM_LABEL: Readonly<Record<string, string>> = {
   'users.manage': 'Kelola akun & role',
   'devices.manage': 'Kelola perangkat kiosk',
   'audit.view': 'Lihat audit log',
+  'sales.view': 'Lihat Sales (harga & omzet)',
+  'sales.edit': 'Ubah harga & kurs Sales (khusus pusat)',
 };
 
 export function PermissionsPanel() {
@@ -914,10 +916,13 @@ export function RolesPanel() {
         .slice(0, 40) ||
         `role-${Date.now().toString(36)}`);
     const permissions = [...f.getAll('permission').map(String), ...settings];
-    if (menus.some((m) => m !== 'settings') && !permissions.includes('dashboard.view'))
+    if (menus.some((m) => m !== 'settings' && m !== 'sales') && !permissions.includes('dashboard.view'))
       return setMsg(['Aktifkan izin lihat dashboard untuk menu dashboard yang dipilih.', true]);
     if (menus.includes('export') && !permissions.includes('export.run'))
       return setMsg(['Aktifkan izin ekspor untuk menu Export Data.', true]);
+    if (permissions.includes('sales.edit') && !permissions.includes('sales.view')) permissions.push('sales.view');
+    if (menus.includes('sales') && !permissions.includes('sales.view'))
+      return setMsg(['Aktifkan izin lihat Sales untuk menu Sales.', true]);
     api
       .put(`/api/v3/access/roles/${code}`, { name: label, permissions, menus, ...(edit ? { version: edit.version } : {}) })
       .then(() => {
@@ -988,7 +993,8 @@ export function RolesPanel() {
                         defaultChecked={Boolean(
                           edit &&
                           (!edit.menus.length || edit.menus.includes(id)) &&
-                          (id !== 'export' || edit.permissions.includes('export.run')),
+                          (id !== 'export' || edit.permissions.includes('export.run')) &&
+                          (id !== 'sales' || edit.permissions.includes('sales.view')),
                         )}
                       />
                     </label>
@@ -1008,6 +1014,16 @@ export function RolesPanel() {
                     />
                   </label>
                 ))}
+              </section>
+              <section>
+                <h3>Sales</h3>
+                {['sales.view', 'sales.edit'].map((p) => (
+                  <label className="ck" key={p}>
+                    {PERM_LABEL[p]}
+                    <input type="checkbox" name="permission" value={p} defaultChecked={edit ? edit.permissions.includes(p) : false} />
+                  </label>
+                ))}
+                <small>Harga dan omzet sensitif. Mengubah harga/kurs hanya berlaku untuk akun dengan cakupan semua lokasi.</small>
               </section>
               <RoleSettingsAccess role={edit} />
             </div>

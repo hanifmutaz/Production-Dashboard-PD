@@ -1,4 +1,5 @@
 // Query read-only ke view ConMas. Hanya SELECT; semua nilai input lewat parameter ($n).
+import type { SalesReport } from '@v3/shared';
 import type { ConmasReader } from '../../db/conmas.js';
 import type { ColumnKey } from '../../columns/reportColumns.js';
 import { placeholders, toNum, toNum0, toText, type ColumnSql } from './columns.js';
@@ -298,6 +299,37 @@ WHERE ${c.productionModePredicate} AND ${c.lineExpr} IN (${placeholders(lines.le
 ORDER BY ${c.lineExpr}, ${c.mustRef(C.tanggal)} DESC, ${updated} DESC NULLS LAST`;
     const { rows } = await this.reader.select(sql, [...lines]);
     return rows.map((r) => this.mapDetail(r));
+  }
+
+  /**
+   * Bahan Sales: output_actual (net) per report + CL No produk yang terisi. Ringan (tanpa kolom per jam).
+   * Qty slot produk sengaja tidak dibaca: itu qty order MO, bukan hasil produksi.
+   */
+  async fetchSalesReports(lines: readonly string[], start: string, end: string): Promise<SalesReport[]> {
+    if (lines.length === 0) return [];
+    const c = this.cols;
+    const n = lines.length;
+    const parts = [`${c.lineExpr} AS line`, `${c.dateText} AS date`, `${c.num(c.rc.COLS.output_actual)} AS actual`];
+    c.rc.PRODUCT_SLOTS.forEach((p, i) => parts.push(`${c.text(p.cl_no)} AS p${i}_cl_no`, `${c.text(p.product_name)} AS p${i}_name`));
+    const sql = `SELECT ${parts.join(', ')}
+FROM ${c.view}
+WHERE ${c.productionModePredicate} AND ${c.lineExpr} IN (${placeholders(n)})
+  AND ${c.dateExpr} BETWEEN $${n + 1}::date AND $${n + 2}::date
+ORDER BY 2, 1`;
+    const { rows } = await this.reader.select(sql, [...lines, start, end]);
+    return rows.map((r) => {
+      const seen = new Map<string, string | null>();
+      c.rc.PRODUCT_SLOTS.forEach((_, i) => {
+        const clNo = toText(r[`p${i}_cl_no`]);
+        if (clNo !== null && !seen.has(clNo)) seen.set(clNo, toText(r[`p${i}_name`]));
+      });
+      return {
+        line: String(r['line']),
+        date: String(r['date']),
+        actual: toNum(r['actual']),
+        products: [...seen].map(([clNo, name]) => ({ clNo, name })),
+      };
+    });
   }
 
   /** Auto-discovery line registry. */

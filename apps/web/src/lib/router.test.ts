@@ -10,6 +10,9 @@ describe('router hash (sama dengan mockup)', () => {
     expect(parseRoute('#breakdown-internal')).toEqual({ page: 'monitoring-output', site: 'internal' });
     expect(parseRoute('#line-41hr121')).toEqual({ page: 'line', line: '41HR121' });
   });
+  it('rute sales', () => {
+    expect(parseRoute('#sales')).toEqual({ page: 'sales' });
+  });
   it('lokasi tak dikenal / rute asing → executive', () => {
     expect(parseRoute('#master-mars')).toEqual({ page: 'executive' });
     expect(parseRoute('#tidak-ada')).toEqual({ page: 'executive' });

@@ -106,6 +106,8 @@ export function settingsRoutes(pool: DbPool, svc: SettingsService): Router {
     try {
       const key = parseInput(settingKey, req.params['key']);
       const b = parseInput(z.object({ value: z.record(z.string(), z.unknown()), version: versionField }), req.body);
+      // Konfigurasi Sales hanya lewat /sales/config (izin sales.edit), bukan lewat config.edit.
+      if (key.startsWith('sales.')) throw forbidden();
       const { locations } = principalOf(req);
       if (key.startsWith('shift.')) {
         if (!canSeeLocation(locations, key.slice(6))) throw forbidden();

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth } from '../lib/auth';
+import { useSalesAccess } from '../lib/sales';
 import { useConfig } from '../lib/kpi';
 import { Icon } from '../lib/icons';
 import type { Route } from '../lib/router';
@@ -16,6 +17,7 @@ const PAGE_HEADINGS: Readonly<Record<string, readonly [string, string]>> = {
   lines: ['Pilih Line', 'Produksi'],
   line: ['Detail Line', 'Produksi'],
   export: ['Export Data', 'Data'],
+  sales: ['Sales', 'Sales'],
   settings: ['Settings', 'Administrasi'],
 };
 
@@ -41,6 +43,7 @@ const NAV: readonly { readonly g: string; readonly i: readonly NavItem[] }[] = [
       { id: 'lines', t: 'Pilih Line', ic: 'lines' },
     ],
   },
+  { g: 'Sales', i: [{ id: 'sales', t: 'Sales', ic: 'trend' }] },
   { g: 'Data', i: [{ id: 'export', t: 'Export Data', ic: 'dl' }] },
 ];
 
@@ -72,6 +75,7 @@ function Item({ c, current }: { readonly c: NavItem; readonly current: string })
 export function Shell({ route, children }: { readonly route: Route; readonly children: ReactNode }) {
   const { me, can, logout, allowed } = useAuth();
   const visible = visibleSites(me);
+  const salesAccess = useSalesAccess();
   const { name: appName, department } = useConfig();
   const [rail, setRail] = useState(readRail);
   const [open, setOpen] = useState<Record<string, boolean>>(() =>
@@ -152,6 +156,7 @@ export function Shell({ route, children }: { readonly route: Route; readonly chi
         <nav id="nav" aria-label="Menu utama">
           {NAV.map((g) => {
             if (g.g === 'Data' && !can('export.run')) return null;
+            if (g.g === 'Sales' && !(allowed('sales') && salesAccess.state === 'ok')) return null;
             if (g.g === 'Lokasi' && !visible.some((k) => allowed(`master-${k}`) || allowed(`stoptime-${k}`))) return null;
             return [
               <div className="g" key={`${g.g}-h`}>

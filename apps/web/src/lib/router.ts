@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 // Router hash, sama dengan mockup (#executive, #master-internal, #line-41hr121, ...).
 export type Route =
-  | { readonly page: 'executive' | 'hub' | 'monitoring-output' | 'lines' | 'export' | 'settings' }
+  | { readonly page: 'executive' | 'hub' | 'monitoring-output' | 'lines' | 'export' | 'sales' | 'settings' }
   | { readonly page: 'master' | 'stoptime' | 'monitoring-output'; readonly site: string }
   | { readonly page: 'line'; readonly line: string };
 
@@ -16,7 +16,7 @@ export function parseRoute(hash: string): Route {
   if (m && SITES.includes(m[2] ?? '')) return { page: m[1] as 'master' | 'stoptime' | 'monitoring-output', site: m[2] ?? '' };
   const lm = /^line-([a-z0-9_-]+)$/.exec(r);
   if (lm) return { page: 'line', line: (lm[1] ?? '').toUpperCase() };
-  if (r === 'hub' || r === 'monitoring-output' || r === 'lines' || r === 'export' || r === 'settings') return { page: r };
+  if (r === 'hub' || r === 'monitoring-output' || r === 'lines' || r === 'export' || r === 'sales' || r === 'settings') return { page: r };
   return { page: 'executive' };
 }
 

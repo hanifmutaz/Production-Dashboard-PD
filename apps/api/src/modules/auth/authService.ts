@@ -28,6 +28,7 @@ function toPermissions(values: readonly unknown[]): Set<Permission> {
   const allowed = new Set<string>(ALL_PERMISSIONS);
   const permissions = new Set(values.map(String).filter((v): v is Permission => allowed.has(v)));
   if (permissions.has('config.edit')) permissions.add('config.view');
+  if (permissions.has('sales.edit')) permissions.add('sales.view');
   return permissions;
 }
 

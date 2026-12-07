@@ -12,7 +12,9 @@ export type Permission =
   | 'config.edit'
   | 'users.manage'
   | 'devices.manage'
-  | 'audit.view';
+  | 'audit.view'
+  | 'sales.view'
+  | 'sales.edit';
 
 export const ALL_PERMISSIONS: readonly Permission[] = [
   'dashboard.view',
@@ -26,6 +28,8 @@ export const ALL_PERMISSIONS: readonly Permission[] = [
   'users.manage',
   'devices.manage',
   'audit.view',
+  'sales.view',
+  'sales.edit',
 ];
 
 export interface Principal {
