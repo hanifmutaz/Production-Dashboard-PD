@@ -17,6 +17,13 @@
 .ui-tooltip::after{content:"";position:absolute;border:6px solid transparent;left:var(--ui-arrow-x,50%);transform:translateX(-50%)}
 .ui-tooltip[data-side="top"]::after{top:100%;border-top-color:var(--ui-tip-bg)}
 .ui-tooltip[data-side="bottom"]::after{bottom:100%;border-bottom-color:var(--ui-tip-bg)}
+.ui-tooltip[data-side="right"],.ui-tooltip[data-side="left"]{--ui-tip-shift:0px}
+.ui-tooltip[data-side="right"]{animation-name:ui-tip-in-x}
+.ui-tooltip[data-side="left"]{animation-name:ui-tip-in-x;--ui-tip-dx:4px}
+.ui-tooltip[data-side="right"]::after,.ui-tooltip[data-side="left"]::after{left:auto;top:var(--ui-arrow-y,50%);transform:translateY(-50%)}
+.ui-tooltip[data-side="right"]::after{right:100%;border-right-color:var(--ui-tip-bg)}
+.ui-tooltip[data-side="left"]::after{left:100%;border-left-color:var(--ui-tip-bg)}
+@keyframes ui-tip-in-x{from{opacity:0;transform:translateX(var(--ui-tip-dx,-4px)) scale(.97)}}
 .ui-tip-head{font-size:12.5px;font-weight:700}
 .ui-tip-line{display:block}
 .ui-tip-head+.ui-tip-line{color:var(--ui-tip-dim)}

@@ -17,12 +17,31 @@ const SHOW_DELAY = 140;
 const GAP = 10;
 const EDGE = 8;
 
-/** Tempatkan bubble di atas (atau di bawah bila tidak muat) anchor, tetap di dalam viewport. */
-export function placeTip(bubble: HTMLElement, a: { left: number; right: number; top: number; bottom: number }): void {
+type Rect = { left: number; right: number; top: number; bottom: number };
+export type TipSide = 'auto' | 'right' | 'left';
+
+/**
+ * Tempatkan bubble relatif terhadap anchor dan tetap di dalam viewport.
+ * 'auto' = di atas (di bawah bila tidak muat); 'right'/'left' = di samping, dipakai navigasi sidebar.
+ */
+export function placeTip(bubble: HTMLElement, a: Rect, prefer: TipSide = 'auto'): void {
   const w = bubble.offsetWidth;
   const h = bubble.offsetHeight;
   const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
+  if (prefer !== 'auto') {
+    const roomRight = vw - a.right - GAP - EDGE >= w;
+    const roomLeft = a.left - GAP - EDGE >= w;
+    const right = prefer === 'right' ? roomRight || !roomLeft : !roomLeft && roomRight;
+    const cy = (a.top + a.bottom) / 2;
+    const y = Math.max(EDGE, Math.min(cy - h / 2, vh - h - EDGE));
+    bubble.style.left = `${Math.round(right ? a.right + GAP : a.left - w - GAP)}px`;
+    bubble.style.top = `${Math.round(y)}px`;
+    bubble.dataset.side = right ? 'right' : 'left';
+    bubble.style.setProperty('--ui-arrow-y', `${Math.max(12, Math.min(h - 12, cy - y))}px`);
+    bubble.style.visibility = 'visible';
+    return;
+  }
   const cx = (a.left + a.right) / 2;
   const below = a.top < h + GAP + EDGE && vh - a.bottom >= h + GAP + EDGE;
   const x = Math.max(EDGE, Math.min(cx - w / 2, vw - w - EDGE));
@@ -32,6 +51,13 @@ export function placeTip(bubble: HTMLElement, a: { left: number; right: number; 
   bubble.dataset.side = below ? 'bottom' : 'top';
   bubble.style.setProperty('--ui-arrow-x', `${Math.max(14, Math.min(w - 14, cx - x))}px`);
   bubble.style.visibility = 'visible';
+}
+
+/** Elemen di sidebar (atau yang diberi data-tip-side) mendapat tooltip di samping, bukan di atas. */
+function sideOf(el: Element): TipSide {
+  const v = el.closest('[data-tip-side]')?.getAttribute('data-tip-side');
+  if (v === 'right' || v === 'left') return v;
+  return el.closest('.side') ? 'right' : 'auto';
 }
 
 function TipText({ text }: { readonly text: string }) {
@@ -144,7 +170,7 @@ export function TipLayer() {
 
   useLayoutEffect(() => {
     if (!active || !bubble.current) return;
-    placeTip(bubble.current, active.el.getBoundingClientRect());
+    placeTip(bubble.current, active.el.getBoundingClientRect(), sideOf(active.el));
     const prev = active.el.getAttribute('aria-describedby');
     active.el.setAttribute('aria-describedby', prev ? `${prev} ui-global-tip` : 'ui-global-tip');
     return () => {
