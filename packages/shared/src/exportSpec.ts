@@ -153,6 +153,28 @@ export const EXPORT_DATASETS = {
       ['qty', 'Qty (pcs)', true],
     ],
   },
+  sales: {
+    t: 'Sales (harga × output)',
+    d: 'Satu baris per report: output net × harga per pcs, dalam JPY dan IDR. Report change model ditandai belum teralokasi. Butuh izin Sales.',
+    cols: [
+      ['tgl', 'Tanggal', true],
+      ['lok', 'Lokasi', true],
+      ['line', 'Line', true],
+      ['cl', 'CL No', true],
+      ['prod', 'Nama produk', true],
+      ['pcs', 'Output (pcs)', true],
+      ['harga', 'Harga per pcs', true],
+      ['cur', 'Mata uang harga', true],
+      ['jpy', 'Sales (JPY)', true],
+      ['idr', 'Sales (IDR)', true],
+      ['status', 'Status', true],
+      ['cand', 'Produk di report', false],
+      ['jpyMin', 'Perkiraan minimum (JPY)', false],
+      ['jpyMax', 'Perkiraan maksimum (JPY)', false],
+      ['idrMin', 'Perkiraan minimum (IDR)', false],
+      ['idrMax', 'Perkiraan maksimum (IDR)', false],
+    ],
+  },
 } as const satisfies Record<string, ExportDataset>;
 
 export type ExportDatasetKey = keyof typeof EXPORT_DATASETS;

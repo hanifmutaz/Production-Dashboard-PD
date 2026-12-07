@@ -267,3 +267,82 @@ export function computeSales(reports: readonly SalesReport[], prices: readonly S
     fxMissing: [...missing.values()].sort((a, b) => a.month.localeCompare(b.month) || a.currency.localeCompare(b.currency)),
   };
 }
+
+export type SalesRowStatus = 'pasti' | 'harga_kosong' | 'kurs_kosong' | 'campuran';
+
+/** Satu baris per report: bahan export. Nilai kosong = tidak diketahui (bukan 0). */
+export interface SalesRow {
+  readonly date: string;
+  readonly line: string;
+  readonly clNo: string | null;
+  readonly product: string | null;
+  readonly pcs: number;
+  readonly price: number | null;
+  readonly currency: string | null;
+  readonly jpy: number | null;
+  readonly idr: number | null;
+  readonly status: SalesRowStatus;
+  /** Report campuran: semua CL No di report. */
+  readonly candidates: readonly string[];
+  readonly jpyMin: number | null;
+  readonly jpyMax: number | null;
+  readonly idrMin: number | null;
+  readonly idrMax: number | null;
+}
+
+export function salesRows(reports: readonly SalesReport[], prices: readonly SalesPrice[], fx: readonly SalesFxRate[]): SalesRow[] {
+  const out: SalesRow[] = [];
+  for (const r of reports) {
+    const pcs = r.actual ?? 0;
+    if (!(pcs > 0)) continue;
+    const month = monthOf(r.date);
+    const base = { date: r.date, line: r.line, pcs };
+    if (r.products.length > 1) {
+      const jpy: number[] = [];
+      const idr: number[] = [];
+      for (const p of r.products) {
+        const price = priceOn(prices, p.clNo, r.date);
+        if (!price) continue;
+        const v = convert(pcs * price.price, price.currency, month, fx);
+        if (v.jpy !== null) jpy.push(v.jpy);
+        if (v.idr !== null) idr.push(v.idr);
+      }
+      out.push({
+        ...base,
+        clNo: null,
+        product: null,
+        price: null,
+        currency: null,
+        jpy: null,
+        idr: null,
+        status: 'campuran',
+        candidates: r.products.map((p) => p.clNo),
+        jpyMin: jpy.length ? round4(Math.min(...jpy)) : null,
+        jpyMax: jpy.length ? round4(Math.max(...jpy)) : null,
+        idrMin: idr.length ? round4(Math.min(...idr)) : null,
+        idrMax: idr.length ? round4(Math.max(...idr)) : null,
+      });
+      continue;
+    }
+    const product = r.products[0] ?? null;
+    const price = product ? priceOn(prices, product.clNo, r.date) : null;
+    const none = { jpyMin: null, jpyMax: null, idrMin: null, idrMax: null, candidates: [] as string[] };
+    const id = { clNo: product?.clNo ?? null, product: product?.name ?? null };
+    if (!price) {
+      out.push({ ...base, ...id, ...none, price: null, currency: null, jpy: null, idr: null, status: 'harga_kosong' });
+      continue;
+    }
+    const v = convert(pcs * price.price, price.currency, month, fx);
+    out.push({
+      ...base,
+      ...id,
+      ...none,
+      price: price.price,
+      currency: price.currency,
+      jpy: v.jpy === null ? null : round4(v.jpy),
+      idr: v.idr === null ? null : round4(v.idr),
+      status: v.jpy === null || v.idr === null ? 'kurs_kosong' : 'pasti',
+    });
+  }
+  return out;
+}

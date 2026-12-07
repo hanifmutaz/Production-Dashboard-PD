@@ -9,7 +9,7 @@ import { isUniqueViolation } from '../../db/optimistic.js';
 import { recordAudit } from '../audit/auditService.js';
 import type { ExecutiveService } from '../executive/executiveService.js';
 import type { ReportingService } from '../reporting/reportingService.js';
-import { buildExportRows, SITE_NAME, type ExportFilters } from './exportBuilder.js';
+import { buildExportRows, SITE_NAME, type ExportFilters, type SalesExportSource } from './exportBuilder.js';
 import { renderTable, type Table } from './exportService.js';
 
 const MAX_ROWS = 100_000;
@@ -41,8 +41,19 @@ const exportBody = z
 
 type Body = z.infer<typeof exportBody>;
 
-function check(req: Request, b: Body): void {
+/** Sumber Sales + penentu lokasi yang boleh dipakai akun (sama dengan menu Sales). */
+export interface SalesExportAccess extends SalesExportSource {
+  visibleLocations(accountLocations: readonly string[]): Promise<string[]>;
+}
+
+async function check(req: Request, b: Body, sales?: SalesExportAccess): Promise<void> {
   for (const l of b.locations) if (!canSeeLocation(req.principal?.locations ?? [], l)) throw forbidden('Lokasi di luar cakupan akun Anda');
+  if (b.ds !== 'sales') return;
+  // Sales sensitif: export.run saja tidak cukup. Izin sales.view dan lokasi aktif dicek di server.
+  const p = principalOf(req);
+  if (!sales || !p.permissions.has('sales.view')) throw forbidden();
+  const visible = await sales.visibleLocations(p.locations);
+  if (!b.locations.every((l) => visible.includes(l))) throw forbidden();
 }
 
 async function buildTable(
@@ -50,6 +61,7 @@ async function buildTable(
   reporting: ReportingService,
   executive: ExecutiveService,
   siteNames: Readonly<Record<string, string>>,
+  sales?: SalesExportSource,
 ): Promise<Table> {
   const filters: ExportFilters = {
     ds: b.ds,
@@ -61,7 +73,7 @@ async function buildTable(
     shift: b.shift,
     agg: b.agg,
   };
-  const rows = (await buildExportRows(filters, reporting, executive, siteNames)).slice(0, MAX_ROWS);
+  const rows = (await buildExportRows(filters, reporting, executive, siteNames, sales)).slice(0, MAX_ROWS);
   const spec = EXPORT_DATASETS[b.ds].cols as readonly (readonly [string, string, boolean, boolean?])[];
   const cols = b.columns.map((k) => spec.find((c) => c[0] === k)).filter((c): c is (typeof spec)[number] => c !== undefined);
   return { columns: cols.map((c) => c[1]), rows: rows.map((r) => cols.map((c) => r[c[0]] ?? null)) };
@@ -72,6 +84,7 @@ export function exportRoutes(
   executive: ExecutiveService,
   pool: DbPool,
   siteNames: Readonly<Record<string, string>> = SITE_NAME,
+  sales?: SalesExportAccess,
 ): Router {
   const r = Router();
   const can = requirePermission('export.run');
@@ -80,8 +93,8 @@ export function exportRoutes(
   r.post('/preview', can, async (req, res, next) => {
     try {
       const b = parseInput(exportBody, req.body);
-      check(req, b);
-      const table = await buildTable(b, reporting, executive, siteNames);
+      await check(req, b, sales);
+      const table = await buildTable(b, reporting, executive, siteNames, sales);
       const limit = Math.min(40, Number(req.query['limit'] ?? 8) || 8);
       res.json({ data: { columns: table.columns, rows: table.rows.slice(0, limit), total: table.rows.length }, status: 'ok' });
     } catch (e) {
@@ -92,8 +105,8 @@ export function exportRoutes(
   r.post('/', can, async (req, res, next) => {
     try {
       const b = parseInput(exportBody, req.body);
-      check(req, b);
-      const table = await buildTable(b, reporting, executive, siteNames);
+      await check(req, b, sales);
+      const table = await buildTable(b, reporting, executive, siteNames, sales);
       const file = await renderTable(table, b.format, EXPORT_DATASETS[b.ds].t);
       await recordAudit(pool, req, {
         action: 'export.run',

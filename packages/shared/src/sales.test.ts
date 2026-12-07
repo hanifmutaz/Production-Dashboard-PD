@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeSales, convert, priceOn, rateToJpy, type SalesFxRate, type SalesPrice, type SalesReport } from './sales.js';
+import { computeSales, convert, priceOn, rateToJpy, salesRows, type SalesFxRate, type SalesPrice, type SalesReport } from './sales.js';
 
 const prices: SalesPrice[] = [
   { clNo: 'A', currency: 'JPY', price: 10, effectiveFrom: '2026-01-01' },
@@ -155,5 +155,33 @@ describe('computeSales: rentang campuran per mata uang', () => {
       idrMin: null,
       idrMax: null,
     });
+  });
+});
+
+describe('salesRows (bahan export)', () => {
+  it('satu baris per report dengan status; nilai tidak diketahui dikosongkan, bukan 0', () => {
+    const rows = salesRows(
+      [
+        rep({}),
+        rep({ line: 'L02', products: [{ clNo: 'Z', name: null }] }),
+        rep({
+          line: 'L03',
+          actual: 200,
+          products: [
+            { clNo: 'A', name: null },
+            { clNo: 'C', name: null },
+          ],
+        }),
+        rep({ line: 'L04', date: '2026-10-10', products: [{ clNo: 'B', name: null }] }),
+        rep({ line: 'L05', actual: 0 }),
+      ],
+      prices,
+      fx,
+    );
+    expect(rows.map((r) => r.status)).toEqual(['pasti', 'harga_kosong', 'campuran', 'kurs_kosong']);
+    expect(rows[0]).toMatchObject({ clNo: 'A', price: 10, currency: 'JPY', jpy: 1000, idr: 100000 });
+    expect(rows[1]).toMatchObject({ jpy: null, idr: null, price: null });
+    expect(rows[2]).toMatchObject({ jpy: null, jpyMin: 1000, jpyMax: 2000, candidates: ['A', 'C'] });
+    expect(rows[3]).toMatchObject({ jpy: null, idr: 100000 });
   });
 });

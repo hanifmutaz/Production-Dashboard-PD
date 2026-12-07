@@ -18,6 +18,7 @@ import { presetRange, type Range } from '../lib/dates';
 import { fmt, MON } from '../lib/format';
 import { Icon } from '../lib/icons';
 import { visibleSites, siteName } from '../lib/sites';
+import { useSalesAccess } from '../lib/sales';
 import { useApi } from '../lib/useApi';
 
 interface SavedTemplate {
@@ -40,6 +41,9 @@ export function Export() {
   const { sites: status } = useConfig();
   const { me } = useAuth();
   const visible = visibleSites(me);
+  const salesAccess = useSalesAccess();
+  const salesOk = salesAccess.state === 'ok';
+  const salesLocs = salesAccess.config?.locations ?? [];
   const multi = visible.length > 1;
   const today = me?.today ?? '';
   const [ds, setDs] = useState<ExportDatasetKey>('line_day');
@@ -64,7 +68,8 @@ export function Export() {
   const saved = useApi<SavedTemplate[]>('/api/v3/export/templates');
 
   const D = EXPORT_DATASETS[ds];
-  const sites = visible.filter((k) => (!multi || locs[k]) && status[k] === 'ok');
+  // Sales hanya untuk lokasi yang diizinkan menu Sales (server tetap memeriksa ulang).
+  const sites = visible.filter((k) => (!multi || locs[k]) && status[k] === 'ok' && (ds !== 'sales' || salesLocs.includes(k)));
   const isExec = ds === 'exec';
   const hasLine = !['exec', 'loc_day'].includes(ds);
   const hasShift = ['line_hour', 'line_shift', 'line_product', 'stop', 'rej'].includes(ds);
@@ -134,7 +139,8 @@ export function Export() {
     }
     const s = saved.data?.find((t) => `saved-${t.id}` === id);
     if (!s) return;
-    const src = s.definition.source && s.definition.source in EXPORT_DATASETS ? s.definition.source : 'line_day';
+    const src =
+      s.definition.source && s.definition.source in EXPORT_DATASETS && (s.definition.source !== 'sales' || salesOk) ? s.definition.source : 'line_day';
     const valid = colsOf(src).map((c) => c[0]);
     setTemplate(id);
     setCustom(true);
@@ -245,11 +251,13 @@ export function Export() {
                         setColumns(exportDefaultColumns(next));
                       }}
                     >
-                      {Object.entries(EXPORT_DATASETS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v.t}
-                        </option>
-                      ))}
+                      {Object.entries(EXPORT_DATASETS)
+                        .filter(([k]) => k !== 'sales' || salesOk)
+                        .map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v.t}
+                          </option>
+                        ))}
                     </select>
                   </label>
                 ) : null}

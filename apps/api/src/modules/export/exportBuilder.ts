@@ -8,6 +8,7 @@ import {
   round1,
   summarizeCycleTime,
   type ExportDatasetKey,
+  type SalesRow,
 } from '@v3/shared';
 import type { ExecutiveService } from '../executive/executiveService.js';
 import type { ReportingService } from '../reporting/reportingService.js';
@@ -27,6 +28,18 @@ export interface ExportFilters {
 }
 
 export type ExportRow = Record<string, Cell>;
+
+/** Sumber data Sales untuk export; tidak ada di instance subcont. */
+export interface SalesExportSource {
+  rows(location: string, start: string, end: string): Promise<SalesRow[]>;
+}
+
+const SALES_STATUS: Readonly<Record<SalesRow['status'], string>> = {
+  pasti: 'Pasti',
+  harga_kosong: 'Harga belum diisi',
+  kurs_kosong: 'Kurs belum diisi',
+  campuran: 'Belum teralokasi (change model)',
+};
 
 export const SITE_NAME: Readonly<Record<string, string>> = { internal: 'Hirose Internal', sgp: 'Subcont SGP', systech: 'Subcont Systech' };
 
@@ -52,10 +65,39 @@ export async function buildExportRows(
   root: ReportingService,
   executive: ExecutiveService,
   siteNames: Readonly<Record<string, string>> = SITE_NAME,
+  sales?: SalesExportSource,
 ): Promise<ExportRow[]> {
   const match = lineMatcher(f.lines);
   const sites = f.locations;
   const out: ExportRow[] = [];
+
+  if (f.ds === 'sales') {
+    // Per lokasi, tanpa total lintas lokasi (nilai internal = pendapatan, subcont = biaya beli).
+    for (const site of sites) {
+      for (const r of (await sales?.rows(site, f.start, f.end)) ?? []) {
+        if (!match(r.line)) continue;
+        out.push({
+          tgl: r.date,
+          lok: siteNames[site] ?? site,
+          line: r.line,
+          cl: r.clNo,
+          prod: r.product,
+          pcs: r.pcs,
+          harga: r.price,
+          cur: r.currency,
+          jpy: r.jpy,
+          idr: r.idr,
+          status: SALES_STATUS[r.status],
+          cand: r.candidates.length ? r.candidates.join(', ') : null,
+          jpyMin: r.jpyMin,
+          jpyMax: r.jpyMax,
+          idrMin: r.idrMin,
+          idrMax: r.idrMax,
+        });
+      }
+    }
+    return out;
+  }
 
   if (f.ds === 'exec') {
     const [y, m] = (f.period ?? f.start.slice(0, 7)).split('-').map(Number);

@@ -196,10 +196,9 @@ export function createApp(deps: AppDeps): Express {
   );
   app.use('/api/v3/line-notes', lineNotesRoutes(deps.dashboard, deps.clock ?? Date.now));
   // Sales: harga & omzet sensitif. Instance subcont (LOCAL_SITE) tidak memasang route ini sama sekali.
-  if (!deps.localSite) {
-    const salesRepo = new SalesRepository(deps.dashboard);
-    app.use('/api/v3/sales', salesRoutes(new SalesService(salesRepo, conmasRepo, linesRepo), salesRepo, deps.dashboard));
-  }
+  const salesRepo = deps.localSite ? undefined : new SalesRepository(deps.dashboard);
+  const salesService = salesRepo ? new SalesService(salesRepo, conmasRepo, linesRepo) : undefined;
+  if (salesRepo && salesService) app.use('/api/v3/sales', salesRoutes(salesService, salesRepo, deps.dashboard));
   app.use('/api/v3/settings', settingsRoutes(deps.dashboard, settingsService));
   app.use(
     '/api/v3/sync-control',
@@ -220,6 +219,7 @@ export function createApp(deps: AppDeps): Express {
       executive,
       deps.dashboard,
       deps.localSite ? { ...SITE_NAME, internal: SITE_NAME[deps.localSite] ?? 'internal' } : SITE_NAME,
+      salesService,
     ),
   );
 
