@@ -90,9 +90,9 @@ describe('keterangan line tidak jalan', () => {
     expect((await viewer.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(403);
     expect((await spv.get(range)).body.data).toHaveLength(1);
 
-    expect((await admin.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(200);
+    expect((await admin.delete(`${url}?line=L01&day=2026-11-20&version=1`)).status).toBe(200);
     expect((await spv.get(range)).body.data).toHaveLength(0);
-    expect((await admin.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(404);
+    expect((await admin.delete(`${url}?line=L01&day=2026-11-20&version=1`)).status).toBe(404);
     const audit = h.dashboardDb.public.many(`SELECT action FROM audit_log WHERE action LIKE 'lineNote.%' ORDER BY id`);
     expect(audit.map((a) => a['action'])).toEqual(['lineNote.save', 'lineNote.delete']);
     const hist = h.dashboardDb.public.many(`SELECT action, reason, note FROM line_day_note_history ORDER BY id`);
@@ -113,7 +113,7 @@ describe('keterangan line tidak jalan', () => {
     const { admin, spv, spvSgp, viewer } = await setup();
     await spv.put(url, body({ reason: 'material', note: 'Waiting material' }));
     await spv.put(url, body({ reason: 'maintenance', note: 'Mesin rusak', version: 1 }));
-    await admin.delete(`${url}?line=L01&day=2026-11-20`);
+    await admin.delete(`${url}?line=L01&day=2026-11-20&version=2`);
 
     const hist = await viewer.get(`${url}/history?start=2026-11-20&end=2026-11-20&line=L01`);
     expect(hist.status).toBe(200);
@@ -203,5 +203,19 @@ describe('keterangan line tidak jalan', () => {
     expect(list.body.data.map((n: { reason: string }) => n.reason).sort()).toEqual(['audit', 'material']);
     const runtime = await viewer.get('/api/v3/settings/runtime');
     expect(runtime.body.data.find((r: { key: string }) => r.key === 'config.no_output_reasons')).toBeTruthy();
+  });
+
+  test('hapus memakai versi: versi basi → 409 dan catatan tetap ada; tanpa version → 400', async () => {
+    const { spv, admin } = await setup();
+    await spv.put(url, body()); // admin membuka catatan versi 1
+    expect((await spv.put(url, body({ reason: 'material', version: 1 }))).status).toBe(200); // lalu diubah orang lain
+
+    expect((await admin.delete(`${url}?line=L01&day=2026-11-20`)).status).toBe(400);
+    expect((await admin.delete(`${url}?line=L01&day=2026-11-20&version=1`)).status).toBe(409);
+    expect((await admin.get(range)).body.data).toMatchObject([{ reason: 'material', version: 2 }]);
+    const hist = await admin.get(`${url}/history?start=2026-11-20&end=2026-11-20`);
+    expect(hist.body.data.map((x: { action: string }) => x.action)).toEqual(['update', 'create']);
+
+    expect((await admin.delete(`${url}?line=L01&day=2026-11-20&version=2`)).status).toBe(200);
   });
 });

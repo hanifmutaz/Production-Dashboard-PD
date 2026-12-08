@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { NO_OUTPUT_NOTE_MAX, noOutputReasonError } from '@v3/shared';
 import { z } from 'zod';
 import { canSeeLocation, requirePermission } from '../../http/auth.js';
-import { badRequest, forbidden, notFound, parseInput } from '../../http/errors.js';
+import { badRequest, conflict, forbidden, notFound, parseInput } from '../../http/errors.js';
 import { isoDate, lineCode, rangeQuery, versionField } from '../../http/schemas.js';
 import { withTransaction, type DbPool } from '../../db/pool.js';
 import { saveVersioned } from '../../db/optimistic.js';
@@ -202,13 +202,21 @@ export function lineNotesRoutes(pool: DbPool, clock: () => number): Router {
 
   r.delete('/', requirePermission('linenote.delete'), async (req, res, next) => {
     try {
-      const q = parseInput(z.object({ line: lineCode, day: isoDate }), req.query);
+      // version wajib: menghapus berdasarkan tampilan lama tidak boleh membuang perubahan orang lain.
+      const q = parseInput(z.object({ line: lineCode, day: isoDate, version: z.coerce.number().int().positive() }), req.query);
       await withTransaction(pool, async (tx) => {
         const line = await tx.query('SELECT location FROM lines WHERE line_code = $1 FOR SHARE', [q.line]);
         if (!line.rows.length) throw notFound('Line tidak terdaftar');
         if (!canSeeLocation(req.principal?.locations ?? [], String(line.rows[0]?.['location']))) throw forbidden();
-        const del = await tx.query('DELETE FROM line_day_notes WHERE line_code = $1 AND day = $2 RETURNING reason, note', [q.line, q.day]);
-        if (!del.rows.length) throw notFound('Alasan untuk tanggal ini tidak ada');
+        const del = await tx.query('DELETE FROM line_day_notes WHERE line_code = $1 AND day = $2 AND version = $3 RETURNING reason, note', [
+          q.line,
+          q.day,
+          q.version,
+        ]);
+        if (!del.rows.length) {
+          const still = await tx.query('SELECT 1 FROM line_day_notes WHERE line_code = $1 AND day = $2', [q.line, q.day]);
+          throw still.rows.length ? conflict() : notFound('Alasan untuk tanggal ini tidak ada');
+        }
         // Nilai yang dihapus disimpan di riwayat (reason/note = nilai terakhir) agar penghapusan bisa ditelusuri.
         await tx.query(
           `INSERT INTO line_day_note_history (line_code, day, action, reason, note, prev_reason, prev_note, actor_id, actor_name)

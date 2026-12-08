@@ -1,6 +1,6 @@
 // Isi popup "Kenapa tidak jalan?" (Monitoring): alasan manual untuk line yang punya target tetapi tidak ada output
 // pada tanggal terpilih. Dirender di dalam <dialog> di shadow root Monitoring (CSS: monitoring-template.css).
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { NO_OUTPUT_NOTE_MAX, noOutputReasonError, noOutputReasonLabel, type NoOutputReasonOption } from '@v3/shared';
 import { api, ApiError } from '../lib/api';
 import { useApi } from '../lib/useApi';
@@ -110,6 +110,7 @@ export function NoOutputReasonBox({
   const [error, setError] = useState('');
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(-1);
+  const [staleDelete, setStaleDelete] = useState<number | null>(null);
 
   // Saran hanya untuk yang boleh mengetik; riwayat bisa dilihat siapa pun yang bisa membuka popup.
   const suggestionData = useApi<NoteSuggestion[]>(canEdit ? '/api/v3/line-notes/suggestions' : null);
@@ -168,7 +169,28 @@ export function NoOutputReasonBox({
         ...(existing ? { version: existing.version } : {}),
       }),
     );
-  const remove = (): Promise<void> => run(() => api.del(`/api/v3/line-notes?line=${encodeURIComponent(line)}&day=${day}`));
+  const remove = (): Promise<void> =>
+    run(async () => {
+      try {
+        await api.del(`/api/v3/line-notes?line=${encodeURIComponent(line)}&day=${day}&version=${existing?.version}`);
+      } catch (e) {
+        // Catatan sudah diubah/dihapus orang lain: tampilkan isi terbaru sebelum user memutuskan lagi.
+        if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
+          setStaleDelete(existing?.version ?? null);
+          history.reload();
+          if (e.status === 404) onConflict();
+        }
+        throw e;
+      }
+    });
+
+  // Setelah hapus ditolak, ganti draft lama dengan isi terbaru begitu data parent selesai dimuat ulang.
+  useEffect(() => {
+    if (staleDelete === null || existing?.version === staleDelete) return;
+    setReason(existing?.reason ?? '');
+    setNote(existing?.note ?? '');
+    setStaleDelete(null);
+  }, [existing, staleDelete]);
 
   return (
     <div className="reason-box" id="reason-box">
