@@ -61,8 +61,10 @@ export function normalizeCurrency(text: string): string | null {
  * Bilangan desimal positif dari teks Excel Indonesia/Inggris: "12,5", "12.5", "1.234,56", "1,234.56", "¥12", "Rp 1.500,00".
  * Angka ambigu seperti "1.234" (ribuan atau desimal?) ditolak, supaya salah baca tidak tersimpan diam-diam.
  * Mengembalikan 'ambiguous' untuk kasus itu dan null untuk teks yang bukan angka.
+ * Dengan `dotIsDecimal` (file yang konsisten bergaya Inggris: titik = desimal, koma = ribuan), angka yang tadinya
+ * ambigu dibaca tegas: "30.548" → 30,548 dan "156,123" → 156123. Angka yang sudah jelas tidak berubah.
  */
-export function parseDecimal(text: string): number | 'ambiguous' | null {
+export function parseDecimal(text: string, opts: { readonly dotIsDecimal?: boolean } = {}): number | 'ambiguous' | null {
   const s = text.replace(/\s+/g, '').replace(/^(?:¥|rp|jpy|idr)/i, '');
   if (!/^\d[\d.,]*$/.test(s)) return null;
   const dots = (s.match(/\./g) ?? []).length;
@@ -82,7 +84,10 @@ export function parseDecimal(text: string): number | 'ambiguous' | null {
     return parts.slice(1).every((p) => p.length === 3) ? Number(parts.join('')) : null;
   }
   const [intPart = '', frac = ''] = parts;
-  if (frac.length === 3 && intPart.length >= 1 && intPart.length <= 3 && intPart !== '0') return 'ambiguous';
+  if (frac.length === 3 && intPart.length >= 1 && intPart.length <= 3 && intPart !== '0') {
+    if (!opts.dotIsDecimal) return 'ambiguous';
+    return Number(sep === '.' ? `${intPart}.${frac}` : `${intPart}${frac}`);
+  }
   return /^\d+$/.test(intPart) && /^\d+$/.test(frac) ? Number(`${intPart}.${frac}`) : null;
 }
 
@@ -186,6 +191,8 @@ export interface PriceImportDefaults {
   readonly currency: string;
   /** Dipakai untuk baris tanpa kolom/isi tanggal berlaku (YYYY-MM-DD). */
   readonly effectiveFrom: string;
+  /** Titik = desimal (mis. "30.548" yen = 30,548). Tanpa ini angka bertitik 3 digit ditolak sebagai ambigu. */
+  readonly dotIsDecimal?: boolean;
 }
 
 export function parsePriceImport(input: string, defaults: PriceImportDefaults): ImportParse<PriceImportRow> {
@@ -231,11 +238,11 @@ export function parsePriceImport(input: string, defaults: PriceImportDefaults): 
       skipped++;
       continue;
     }
-    const price = parseDecimal(rawPrice);
+    const price = parseDecimal(rawPrice, { dotIsDecimal: defaults.dotIsDecimal === true });
     if (price === 'ambiguous') {
       errors.push({
         row: no,
-        message: `Harga ${clNo} "${rawPrice}" ambigu (ribuan atau desimal). Tulis tanpa pemisah ribuan, mis. 1234, atau desimal dengan digit selain 3.`,
+        message: `Harga ${clNo} "${rawPrice}" ambigu (ribuan atau desimal). Tulis tanpa pemisah ribuan, mis. 1234, atau desimal dengan digit selain 3, atau centang "Titik = desimal".`,
       });
       continue;
     }

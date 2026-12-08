@@ -67,6 +67,8 @@ export function SalesImport(props: PriceProps | FxProps) {
   const [text, setText] = useState('');
   const [fileName, setFileName] = useState('');
   const [currency, setCurrency] = useState('JPY');
+  // Harga yen biasanya berdesimal bertitik ("30.548" = ¥30,548); rupiah biasanya bulat dengan titik sebagai ribuan.
+  const [dotIsDecimal, setDotIsDecimal] = useState(true);
   const [effectiveFrom, setEffectiveFrom] = useState(props.kind === 'price' ? props.today : '');
   const [clientErrors, setClientErrors] = useState<readonly ImportError[]>([]);
   const [skipped, setSkipped] = useState(0);
@@ -107,7 +109,7 @@ export function SalesImport(props: PriceProps | FxProps) {
   };
 
   const send = async (apply: boolean): Promise<void> => {
-    const parsed = props.kind === 'price' ? parsePriceImport(text, { currency, effectiveFrom }) : parseFxImport(text);
+    const parsed = props.kind === 'price' ? parsePriceImport(text, { currency, effectiveFrom, dotIsDecimal }) : parseFxImport(text);
     setClientErrors(parsed.errors);
     setSkipped(parsed.skipped);
     if (!parsed.rows.length) {
@@ -178,6 +180,7 @@ export function SalesImport(props: PriceProps | FxProps) {
                   value={currency}
                   onChange={(e) => {
                     setCurrency(e.target.value);
+                    setDotIsDecimal(e.target.value === 'JPY');
                     reset();
                   }}
                 >
@@ -195,6 +198,17 @@ export function SalesImport(props: PriceProps | FxProps) {
                     reset();
                   }}
                 />
+              </label>
+              <label className="fld" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={dotIsDecimal}
+                  onChange={(e) => {
+                    setDotIsDecimal(e.target.checked);
+                    reset();
+                  }}
+                />
+                Titik (.) = desimal, mis. 30.548 → 30,548
               </label>
             </div>
           )}

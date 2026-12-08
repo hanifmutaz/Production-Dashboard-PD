@@ -33,6 +33,16 @@ describe('parseDecimal', () => {
     expect(parseDecimal('-5')).toBeNull();
     expect(parseDecimal('')).toBeNull();
   });
+  it('dotIsDecimal: angka bertitik 3 digit dibaca desimal, yang jelas tidak berubah', () => {
+    const o = { dotIsDecimal: true };
+    expect(parseDecimal('30.548', o)).toBe(30.548);
+    expect(parseDecimal('252.768', o)).toBe(252.768);
+    expect(parseDecimal('156,123', o)).toBe(156123); // koma = ribuan
+    expect(parseDecimal('12.5', o)).toBe(12.5);
+    expect(parseDecimal('1,234.567', o)).toBe(1234.567);
+    expect(parseDecimal('1.234.567', o)).toBe(1234567);
+    expect(parseDecimal('abc', o)).toBeNull();
+  });
 });
 
 describe('parseDate / parseMonth / normalizeCurrency', () => {
@@ -90,6 +100,20 @@ describe('parsePriceImport', () => {
     expect(r.errors.map((e) => e.row)).toEqual([2, 3, 4, 5, 7, 8]);
     expect(r.errors[0]?.message).toContain('ambigu');
     expect(r.errors[4]?.message).toContain('lebih dari sekali');
+  });
+  it('dotIsDecimal: harga yen bertitik 3 digit masuk sebagai desimal; harga 0 tetap ditolak', () => {
+    const csv = 'cl_no;harga\n541-0235-0 01;30.548\n540-0057-8 69;50.644\n497-6266-0 00;0\n140-0020-0 00;11.664';
+    const off = parsePriceImport(csv, D);
+    expect(off.rows.map((x) => x.clNo)).toEqual([]);
+    expect(off.errors.map((e) => e.row)).toEqual([2, 3, 4, 5]);
+    const on = parsePriceImport(csv, { ...D, dotIsDecimal: true });
+    expect(on.rows.map((x) => [x.clNo, x.price])).toEqual([
+      ['541-0235-0 01', 30.548],
+      ['540-0057-8 69', 50.644],
+      ['140-0020-0 00', 11.664],
+    ]);
+    expect(on.errors.map((e) => e.row)).toEqual([4]);
+    expect(on.errors[0]?.message).toContain('lebih dari 0');
   });
   it('header tidak dikenali ditolak; file kosong ditolak', () => {
     expect(parsePriceImport('foo;bar\n1;2', D).errors[0]?.message).toContain('Header tidak dikenali');
