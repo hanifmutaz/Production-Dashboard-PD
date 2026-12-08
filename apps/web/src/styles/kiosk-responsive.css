@@ -1,0 +1,59 @@
+/* Only LineDetail on coarse-pointer landscape tablets or kiosk devices.
+   Loaded after mockup.css and app.css to override their tablet stacking rules. */
+.ln.ln-autofit {
+  height: var(--kiosk-height, 100vh);
+  max-height: var(--kiosk-height, 100vh);
+  min-height: 0;
+  overflow: hidden;
+}
+.ln.ln-autofit .lnh {
+  flex-wrap: nowrap;
+  min-height: 58px;
+  padding: 6px 12px;
+}
+.ln.ln-autofit .lng {
+  display: grid;
+  grid-template-columns: 155px minmax(0, 1fr) 155px;
+  grid-template-rows: minmax(0, 1fr);
+  width: calc(100% / var(--kiosk-scale, 1));
+  height: calc((var(--kiosk-height, 100vh) - var(--kiosk-header, 58px)) / var(--kiosk-scale, 1));
+  flex: none;
+  min-height: 0;
+  overflow: hidden;
+  transform: scale(var(--kiosk-scale, 1));
+  transform-origin: top left;
+}
+.ln.ln-autofit .lnl,
+.ln.ln-autofit .lnc,
+.ln.ln-autofit .lnr {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.ln.ln-autofit .lnl { border-right: 1px solid var(--bdb); }
+.ln.ln-autofit .lnr { border-left: 1px solid var(--bdb); }
+.ln.ln-autofit .lnc { overflow: hidden; }
+.ln.ln-autofit .g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ln.ln-autofit .eg { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ln.ln-autofit .e4 { grid-column: auto; }
+.ln.ln-autofit .pb { padding: 5px 4px 7px; gap: 3px; }
+.ln.ln-autofit .pb b { font-size: 10px; overflow-wrap: anywhere; text-align: center; }
+.ln.ln-autofit .av88 { width: 50px; height: 50px; }
+.ln.ln-autofit .av88 svg { width: 28px; height: 28px; }
+.ln.ln-autofit .lt2 { padding: 4px 6px; font-size: 9px; }
+.ln.ln-autofit .li { padding: 4px 5px; }
+.ln.ln-autofit .kv2 { font-size: 9px; }
+.ln.ln-autofit .qr { width: 48px; height: 48px; }
+.ln.ln-autofit .mv b { font-size: 29px; }
+.ln.ln-autofit .ht { min-width: 0; }
+.ln.ln-autofit .ht th { font-size: 9px; height: 24px; padding: 0 2px; }
+.ln.ln-autofit .ht td { font-size: 9px; height: 27px; padding: 0 2px; }
+.ln.ln-autofit .tw { min-width: 0; overflow: hidden; }
+.ln.ln-autofit .ht.dr { min-width: 0; }
+.ln.ln-autofit .ht.dr th,
+.ln.ln-autofit .ht.dr td { overflow-wrap: anywhere; }
+@supports (height: 100dvh) {
+  .ln.ln-autofit { height: var(--kiosk-height, 100dvh); }
+}

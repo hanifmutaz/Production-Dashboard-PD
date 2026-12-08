@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/mockup.css';
 import './app.css';
+import './styles/kiosk-responsive.css';
 import { App } from './App';
 import { TipLayer } from './components/Tip';
 import { AuthProvider, useAuth } from './lib/auth';

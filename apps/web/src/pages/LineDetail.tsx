@@ -13,6 +13,7 @@ import { fd, fmt, MON } from '../lib/format';
 import { Icon } from '../lib/icons';
 import { achievedMetric, useConfig, type KpiRules } from '../lib/kpi';
 import { useApi } from '../lib/useApi';
+import { useKioskAutoFit } from '../hooks/useKioskAutoFit';
 
 const STATUS: Readonly<Record<LineStatus, [string, string]>> = {
   running: ['RUNNING', 'gr'],
@@ -188,6 +189,7 @@ function HourTable({
 const Cell = ({ children }: { readonly children: ReactNode }) => <>{children}</>;
 
 export function LineDetail({ line }: { readonly line: string }) {
+  const kioskRef = useKioskAutoFit();
   const { me } = useAuth();
   const { kpi, raw } = useConfig();
   const today = me?.today ?? '';
@@ -402,7 +404,7 @@ export function LineDetail({ line }: { readonly line: string }) {
   const oeeShown = rg ? (rangeKpi?.oee ?? null) : (d?.shiftKpi?.shiftOee ?? null);
 
   return (
-    <div className="ln">
+    <div className="ln" ref={kioskRef}>
       <div className="lnh">
         <button
           type="button"
