@@ -58,6 +58,24 @@
   .ln.ln-autofit { height: var(--kiosk-height, 100dvh); }
 }
 
+/* Personnel photos retain the existing avatar dimensions on every screen. */
+.ln .av88 { overflow: hidden; flex-shrink: 0; }
+.ln .av88 img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.ln .pb b { max-width: 100%; overflow-wrap: anywhere; text-align: center; }
+
+/* Undo tablet stacking rules inherited from mockup.css. */
+.ln.ln-autofit .lnl { grid-column: 1; grid-row: 1; order: 0; }
+.ln.ln-autofit .lnc { grid-column: 2; grid-row: 1; order: 0; }
+.ln.ln-autofit .lnr { grid-column: 3; grid-row: 1; order: 0; }
+.ln.ln-autofit .e4 { grid-column: span 2; }
+.ln.ln-autofit .mc { min-height: 82px; padding: 6px 4px; }
+.ln.ln-autofit .mc.s { min-height: 58px; }
+.ln.ln-autofit .ec { min-height: 54px; padding: 5px 4px; }
+.ln.ln-autofit .av { padding-block: 5px; }
+/* Keep unusual/long content reachable rather than silently clipping it. */
+.ln.ln-autofit .lnl, .ln.ln-autofit .lnc, .ln.ln-autofit .lnr { overflow-y: auto; }
+.ln.ln-autofit .tw { flex-shrink: 0; overflow-x: auto; }
+
 /* Prevent percentage labels from overlapping the progress track. */
 .ln .av { min-width: 0; grid-template-columns: minmax(76px, 110px) minmax(78px, max-content) minmax(0, 1fr); }
 .ln .av > * { min-width: 0; }

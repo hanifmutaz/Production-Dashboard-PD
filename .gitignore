@@ -13,3 +13,5 @@ test-results/
 .subcont-*.cursor*
 !.env.subcont.example
 docs/dokumen/
+# Employee photos are deployed locally; never commit personal data.
+/apps/web/public/img/employees/

@@ -36,7 +36,27 @@ const lst = (t: string, c: string, x?: ReactNode): ReactNode => (
     {x}
   </div>
 );
+function PersonnelPhoto({ nik }: { readonly nik: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!nik || failed) {
+    return (
+      <div className="av88" role="img" aria-label="Foto belum tersedia">
+        <Icon name="user" size={44} />
+      </div>
+    );
+  }
+  return (
+    <div className="av88">
+      <img src={`/img/employees/${nik}.webp`} alt="Foto personel" onError={() => setFailed(true)} />
+    </div>
+  );
+}
+
 function Lper({ t, name, badge }: { readonly t: string; readonly name: string | null; readonly badge: string }) {
+  const raw = name?.trim() ?? '';
+  const parsed = /^(\d+)\s*,\s*(.*)$/.exec(raw);
+  const nik = parsed?.[1] ?? null;
+  const displayName = (parsed ? parsed[2]?.trim() : raw) || '—';
   return (
     <div className="pc">
       {lst(
@@ -48,11 +68,9 @@ function Lper({ t, name, badge }: { readonly t: string; readonly name: string | 
         </>,
       )}
       <div className="pb">
-        <div className="av88" role="img" aria-label="Foto belum tersedia">
-          <Icon name="user" size={44} />
-        </div>
-        <b>{name ?? '—'}</b>
-        <small>NIK —</small>
+        <PersonnelPhoto key={nik ?? 'unknown'} nik={nik} />
+        <b>{displayName}</b>
+        <small>NIK {nik ?? '—'}</small>
       </div>
     </div>
   );
