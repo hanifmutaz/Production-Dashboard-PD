@@ -4,9 +4,7 @@ import { api, ApiError } from '../lib/api';
 import { AchievementCaption, AchievementLegend, achievementBand, achievementLabel } from '../lib/achievement';
 import { useAuth } from '../lib/auth';
 import { fd, fmt, MON, P, pct } from '../lib/format';
-import { Icon } from '../lib/icons';
 import { SITE_INFO, siteName, type Site } from '../lib/sites';
-import { WorkCalendar } from './WorkCalendar';
 
 // Port executiveView() mockup → data dari GET /api/v3/executive/month.
 interface ApiLocation {
@@ -127,16 +125,13 @@ function Cell({
 }
 
 export function Executive() {
-  const { can, me } = useAuth();
+  const { me } = useAuth();
   const refreshKey = me?.kind === 'device' ? me.now : undefined;
   const now = new Date(Date.now() + 7 * 3600 * 1000);
   const [yr, setYr] = useState(now.getUTCFullYear());
   const [mo, setMo] = useState(now.getUTCMonth()); // 0-based seperti mockup S.mo
   const [data, setData] = useState<ApiMonth | null>(null);
   const [error, setError] = useState('');
-  const [edit, setEdit] = useState<Partial<Record<Site, boolean>>>({});
-  const [calendarFor, setCalendarFor] = useState<Site | null>(null);
-  const canEdit = can('config.edit');
 
   const load = useCallback(async () => {
     setError('');
@@ -151,15 +146,6 @@ export function Executive() {
   useEffect(() => {
     void load();
   }, [load, refreshKey]);
-
-  const note = (text: string): void => {
-    const el = document.getElementById('header-note');
-    if (!el) return;
-    el.textContent = text;
-    setTimeout(() => {
-      if (el.textContent === text) el.textContent = '';
-    }, 3500);
-  };
 
   const years: number[] = [];
   for (let y = 2024; y <= 2028; y += 1) years.push(y);
@@ -325,7 +311,6 @@ export function Executive() {
               </thead>
               <tbody role="rowgroup">
                 {rows.flatMap((row) => {
-                  const editing = canEdit && row.status === 'ok' && Boolean(edit[row.key]);
                   const onHold = row.status !== 'ok';
                   return [
                     <tr className="exec-location-row" role="row" key={row.key}>
@@ -339,22 +324,6 @@ export function Executive() {
                             {onHold ? (row.status === 'unavailable' ? 'Menunggu sinkronisasi' : 'On Hold') : `${row.days} hari kerja/bulan`}
                           </small>
                         </div>
-                        {canEdit && !onHold ? (
-                          <button
-                            className="btn exec-edit"
-                            type="button"
-                            data-edit={row.key}
-                            data-tip={`Edit hari kerja ${row.name}`}
-                            aria-controls={`exec-editor-row-${row.key}`}
-                            aria-expanded={editing}
-                            aria-label={`Edit hari kerja ${row.name}`}
-                            onClick={() => {
-                              setEdit({ ...edit, [row.key]: !editing });
-                            }}
-                          >
-                            <Icon name="edit" size={16} />
-                          </button>
-                        ) : null}
                       </th>
                       <Cell label="Actual Harian" className="exec-actual">
                         <Qty v={row.dailyActual} />
@@ -375,41 +344,6 @@ export function Executive() {
                         </div>
                       </Cell>
                     </tr>,
-                    canEdit && !onHold ? (
-                      <tr className="exec-editor-row" role="row" id={`exec-editor-row-${row.key}`} key={`${row.key}-ed`} hidden={!editing}>
-                        <td role="cell" colSpan={6}>
-                          {editing ? (
-                            <div className="edp exec-editor" id={`exec-editor-${row.key}`}>
-                              <div>
-                                <span>Target bulanan (Σ target line)</span>{' '}
-                                <strong id={`e-${row.key}-tgt`}>{row.monthly === null ? '—' : fmt(row.monthly)}</strong> pcs
-                              </div>
-                              <div className="exec-edit-calendar">
-                                <span>Hari kerja</span>
-                                <button
-                                  className="btn exec-calendar-btn"
-                                  type="button"
-                                  data-work-calendar={row.key}
-                                  onClick={() => setCalendarFor(row.key)}
-                                >
-                                  <Icon name="cal" size={15} />
-                                  Kalender Kerja <span>{row.days} hari</span>
-                                </button>
-                              </div>
-                              <div className="exec-edit-summary">
-                                <span>
-                                  Plan harian{' '}
-                                  <strong id={`e-${row.key}-pd`}>
-                                    {row.monthly !== null && row.days ? fmt(row.monthly / row.days) : '—'}
-                                  </strong>{' '}
-                                  pcs
-                                </span>
-                              </div>
-                            </div>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ) : null,
                   ];
                 })}
               </tbody>
@@ -424,20 +358,6 @@ export function Executive() {
           </div>
         </section>
       </div>
-      {calendarFor ? (
-        <WorkCalendar
-          site={calendarFor}
-          year={yr}
-          month={mo + 1}
-          onClose={(saved) => {
-            setCalendarFor(null);
-            if (saved) {
-              note('Kalender kerja disimpan.');
-              void load();
-            }
-          }}
-        />
-      ) : null}
     </div>
   );
 }
