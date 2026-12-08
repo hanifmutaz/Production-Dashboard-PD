@@ -47,7 +47,9 @@ function Stat({
 }) {
   const inner = (
     <>
-      <span className="kl"><KpiLabel label={label} /></span>
+      <span className="kl">
+        <KpiLabel label={label} />
+      </span>
       <strong className="metric-inline">
         <span>{value}</span>
         {unit ? (

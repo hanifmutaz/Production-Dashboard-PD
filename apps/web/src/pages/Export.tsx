@@ -106,8 +106,19 @@ export function Export() {
     setPreviewLoading(true);
     api
       .post<Preview>(`/api/v3/export/preview?limit=${limit}`, body)
-      .then((r) => { if (live) { setPreview(r.data); setPreviewLoading(false); } })
-      .catch((e: unknown) => { if (live) { setPreview(null); setPreviewLoading(false); setWarning(e instanceof ApiError ? e.message : 'Pratinjau gagal dimuat.'); } });
+      .then((r) => {
+        if (live) {
+          setPreview(r.data);
+          setPreviewLoading(false);
+        }
+      })
+      .catch((e: unknown) => {
+        if (live) {
+          setPreview(null);
+          setPreviewLoading(false);
+          setWarning(e instanceof ApiError ? e.message : 'Pratinjau gagal dimuat.');
+        }
+      });
     return () => {
       live = false;
     };
@@ -140,7 +151,9 @@ export function Export() {
     const s = saved.data?.find((t) => `saved-${t.id}` === id);
     if (!s) return;
     const src =
-      s.definition.source && s.definition.source in EXPORT_DATASETS && (s.definition.source !== 'sales' || salesOk) ? s.definition.source : 'line_day';
+      s.definition.source && s.definition.source in EXPORT_DATASETS && (s.definition.source !== 'sales' || salesOk)
+        ? s.definition.source
+        : 'line_day';
     const valid = colsOf(src).map((c) => c[0]);
     setTemplate(id);
     setCustom(true);
@@ -541,7 +554,9 @@ export function Export() {
                   </p>
                 </>
               ) : null}
-              {!previewLoading && preview && !preview.rows.length ? <EmptyState title="Pratinjau kosong" description="Tidak ada baris untuk kombinasi filter ini." /> : null}
+              {!previewLoading && preview && !preview.rows.length ? (
+                <EmptyState title="Pratinjau kosong" description="Tidak ada baris untuk kombinasi filter ini." />
+              ) : null}
               <div className="export-actions">
                 {preview && preview.total > 8 ? (
                   <button className="btn" type="button" data-xpreview onClick={() => setLimit(limit > 8 ? 8 : 40)}>

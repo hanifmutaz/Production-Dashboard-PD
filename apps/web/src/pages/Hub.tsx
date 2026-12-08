@@ -291,7 +291,9 @@ export function Hub() {
   return (
     <div className="page">
       <PageLead note="Data i-Reporter" />
-      {(summary.loading || sgp.loading || systech.loading) && !rows.some(r => r.s) ? <Skeleton rows={4} label="Memuat ringkasan produksi…" /> : null}
+      {(summary.loading || sgp.loading || systech.loading) && !rows.some((r) => r.s) ? (
+        <Skeleton rows={4} label="Memuat ringkasan produksi…" />
+      ) : null}
       <div className="hub-periods">
         <div className="hub-tabs" role="tablist" aria-label="Periode Master Dashboard">
           {tabs.map(([k, l]) => (

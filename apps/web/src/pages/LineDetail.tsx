@@ -105,7 +105,9 @@ function Lmc({
   );
 }
 const formatKpiPercent = (value: number | null): string =>
-  value === null || !Number.isFinite(value) ? '–' : new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+  value === null || !Number.isFinite(value)
+    ? '–'
+    : new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
 
 function Lav({ lb, p, c }: { readonly lb: string; readonly p: number | null; readonly c: string }) {
   return (
@@ -116,7 +118,10 @@ function Lav({ lb, p, c }: { readonly lb: string; readonly p: number | null; rea
         <em>%</em>
       </b>
       <div className="tk">
-        <i className={c.startsWith('ach-') ? c : `bgc-${c}`} style={{ width: `${Math.max(0, Math.min(100, Number.isFinite(p) ? (p ?? 0) : 0))}%` }}></i>
+        <i
+          className={c.startsWith('ach-') ? c : `bgc-${c}`}
+          style={{ width: `${Math.max(0, Math.min(100, Number.isFinite(p) ? (p ?? 0) : 0))}%` }}
+        ></i>
       </div>
     </div>
   );
@@ -176,7 +181,11 @@ function HourTable({
         return (
           <td className={c} style={{ fontWeight: 700 }}>
             {h.pct === null || !Number.isFinite(h.pct) ? '–' : `${formatKpiPercent(h.pct)}%`}
-            {h.pct === null || !Number.isFinite(h.pct) ? null : <span className="hour-progress" aria-hidden="true"><span className={`pbar ${c}`} style={{ width: `${Math.max(0, Math.min(h.pct, 100))}%` }} /></span>}
+            {h.pct === null || !Number.isFinite(h.pct) ? null : (
+              <span className="hour-progress" aria-hidden="true">
+                <span className={`pbar ${c}`} style={{ width: `${Math.max(0, Math.min(h.pct, 100))}%` }} />
+              </span>
+            )}
           </td>
         );
       },
@@ -388,7 +397,12 @@ export function LineDetail({ line }: { readonly line: string }) {
       <div className="eg eg5">
         {ecell('Rata-rata Output / Hari', fmt(rr.length ? (act ?? 0) / rr.length : 0), 'gr', 'pcs')}
         {ecell('Hari Target Tercapai', `${ok} / ${rr.length}`, ok ? 'gr' : 'rd', 'hari')}
-        {ecell('Hari Terbaik', best ? `${displayOneDecimal(best.bekidoritsu)}%` : '-', cc(best?.bekidoritsu ?? null), best?.date ? dm2(best.date) : '')}
+        {ecell(
+          'Hari Terbaik',
+          best ? `${displayOneDecimal(best.bekidoritsu)}%` : '-',
+          cc(best?.bekidoritsu ?? null),
+          best?.date ? dm2(best.date) : '',
+        )}
         {ecell(
           'Hari Terendah',
           worst ? `${displayOneDecimal(worst.bekidoritsu)}%` : '-',
@@ -533,11 +547,7 @@ export function LineDetail({ line }: { readonly line: string }) {
           </div>
           <div className="avs">
             <Lav lb="Bekidoritsu" p={bek} c={cc(bek)} />
-            <Lav
-              lb={`OEE${rg ? ' (periode)' : ' (shift)'}`}
-              p={oeeShown}
-              c={cc(achievedMetric(oeeShown, 'oee', kpi))}
-            />
+            <Lav lb={`OEE${rg ? ' (periode)' : ' (shift)'}`} p={oeeShown} c={cc(achievedMetric(oeeShown, 'oee', kpi))} />
           </div>
           {evalH}
           <div className="eh h">
