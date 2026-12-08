@@ -17,7 +17,7 @@ apps/api          Express: routes → service → repository
   modules/sync         penerima PUSH subcont (off default)
 apps/web          React 19 + Vite 8 (tanpa UI kit). CSS mockup diekstrak verbatim.
   src/styles/mockup.css               13 blok <style> global mockup, urutan asli
-  src/styles/monitoring-template.css  2 blok <style> dari <template id="monitoring-template"> (khusus Monitoring)
+  src/pages/monitoring/monitoring.css   2 blok <style> dari <template id="monitoring-template"> (khusus Monitoring)
   src/iconData.ts                     objek IC mockup (45 ikon) + ic() → <Icon/>
   src/lib/*                           api, auth, router hash, tema, format, achievement
   src/shell/Shell.tsx                 sidebar/rail/drawer/header/tema/layar penuh/profil

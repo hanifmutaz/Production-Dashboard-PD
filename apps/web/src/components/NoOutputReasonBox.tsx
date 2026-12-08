@@ -1,5 +1,5 @@
 // Isi popup "Kenapa tidak jalan?" (Monitoring): alasan manual untuk line yang punya target tetapi tidak ada output
-// pada tanggal terpilih. Dirender di dalam <dialog> di shadow root Monitoring (CSS: monitoring-template.css).
+// pada tanggal terpilih. Dirender di dalam <dialog> di shadow root Monitoring (CSS: pages/monitoring/monitoring.css).
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { NO_OUTPUT_NOTE_MAX, noOutputReasonError, noOutputReasonLabel, type NoOutputReasonOption } from '@v3/shared';
 import { api, ApiError } from '../lib/api';

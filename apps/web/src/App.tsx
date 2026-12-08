@@ -11,7 +11,7 @@ import { LineDetail } from './pages/LineDetail';
 import { Lines } from './pages/Lines';
 import { Login } from './pages/Login';
 import { Master } from './pages/Master';
-import { Monitoring } from './pages/Monitoring';
+import { Monitoring } from './pages/monitoring/Monitoring';
 import { Sales } from './pages/Sales';
 import { Settings } from './pages/settings/Settings';
 import { Stoptime } from './pages/Stoptime';

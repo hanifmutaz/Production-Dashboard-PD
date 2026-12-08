@@ -1,0 +1,191 @@
+import {
+  DEFAULT_SHIFT_CONFIG,
+  noOutputReasonPending,
+  resolveNoOutputReasons,
+  workProgress,
+  type LineDayMetrics,
+  type NoOutputDay,
+  type ShiftConfig,
+} from '@v3/shared';
+import type { LineNote } from '../../../components/NoOutputReasonBox';
+import { achievementBand } from '../../../lib/achievement';
+import { useAuth } from '../../../lib/auth';
+import { dayList, lastOfMonth, pad } from '../../../lib/dates';
+import { MON } from '../../../lib/format';
+import { useConfig } from '../../../lib/kpi';
+import { visibleSites } from '../../../lib/sites';
+import { summarizeRows } from '../../../lib/siteSummary';
+import { useApi } from '../../../lib/useApi';
+import { useServerNow } from '../../../lib/useServerNow';
+import type { InvestigationTab, LineRow, MonitoringPeriod, MRow, Planning } from '../types';
+import { gapFor, ratio } from '../utils/calculations';
+
+/**
+ * Semua data bulan berjalan untuk halaman Monitoring: master line, target, metrik harian per lokasi,
+ * kalender kerja, dan keterangan "kenapa tidak jalan". Mengembalikan baris siap tampil (`data`) beserta
+ * fungsi turunan per sel (output harian, target harian, kelas pencapaian, status alasan).
+ */
+export function useMonitoringData() {
+  const { me } = useAuth();
+  const { kpi, raw, sites } = useConfig();
+  const visible = visibleSites(me);
+  const multi = visible.length > 1;
+
+  const today = me?.today ?? '';
+  const month = today.slice(0, 7);
+  const monthEnd = lastOfMonth(month);
+  const monthName = MON[Number(month.slice(5)) - 1] ?? '';
+  const period: MonitoringPeriod = {
+    today,
+    month,
+    monthEnd,
+    cutoffDay: Number(today.slice(8)),
+    nDays: Number(monthEnd.slice(8)),
+    monthName,
+    mon: monthName.slice(0, 3),
+  };
+  const { cutoffDay, nDays } = period;
+
+  const defaultTab: InvestigationTab =
+    String((raw.get('config.display')?.value as { investigation?: string } | undefined)?.investigation ?? 'loss') === 'output'
+      ? 'output'
+      : 'loss';
+
+  const lines = useApi<LineRow[]>('/api/v3/lines');
+  const planning = useApi<Planning>(`/api/v3/planning?year=${month.slice(0, 4)}&month=${Number(month.slice(5))}`);
+  const shiftCfg = useApi<Record<string, Partial<ShiftConfig>>>('/api/v3/settings/shift');
+  const nowWib = useServerNow(me?.now);
+  const metricsPath = `/api/v3/reporting/line-metrics?start=${month}-01&end=${today}&perDay=1&location=`;
+  const calendarPath = `/api/v3/executive/calendar?year=${month.slice(0, 4)}&month=${Number(month.slice(5))}&tempat=`;
+  const minternal = useApi<{ rows: LineDayMetrics[] }>(sites.internal === 'ok' ? metricsPath + 'internal' : null);
+  const cinternal = useApi<{ holidays: string[] }>(sites.internal === 'ok' ? calendarPath + 'internal' : null);
+  const msgp = useApi<{ rows: LineDayMetrics[] }>(sites.sgp === 'ok' ? metricsPath + 'sgp' : null);
+  const csgp = useApi<{ holidays: string[] }>(sites.sgp === 'ok' ? calendarPath + 'sgp' : null);
+  const msystech = useApi<{ rows: LineDayMetrics[] }>(sites.systech === 'ok' ? metricsPath + 'systech' : null);
+  const csystech = useApi<{ holidays: string[] }>(sites.systech === 'ok' ? calendarPath + 'systech' : null);
+  const metrics = {
+    data: { rows: [...(minternal.data?.rows ?? []), ...(msgp.data?.rows ?? []), ...(msystech.data?.rows ?? [])] },
+    loading: minternal.loading || msgp.loading || msystech.loading,
+  };
+  const calendars: Record<string, string[]> = {
+    internal: cinternal.data?.holidays ?? [],
+    sgp: csgp.data?.holidays ?? [],
+    systech: csystech.data?.holidays ?? [],
+  };
+
+  // Keterangan manual "kenapa tidak jalan" (tabel line_day_notes, DB dashboard) untuk bulan berjalan.
+  const notes = useApi<LineNote[]>(today ? `/api/v3/line-notes?start=${month}-01&end=${monthEnd}` : null);
+  const noteMap = new Map((notes.data ?? []).map((n) => [`${n.line_code}|${n.day}`, n]));
+  // Daftar alasan dari Settings → Downtime & Defect → Alasan line tidak jalan (bawaan bila belum disimpan).
+  const reasons = resolveNoOutputReasons((raw.get('config.no_output_reasons')?.value as { rows?: unknown } | undefined)?.rows);
+
+  const dateOf = (day: number): string => `${month}-${pad(day)}`;
+  const isWork = (day: number, loc: string): boolean => !(calendars[loc] ?? []).includes(dateOf(day));
+  const elapsedWork = (day: number, loc: string): number =>
+    dayList(`${month}-01`, dateOf(day)).filter((d) => !(calendars[loc] ?? []).includes(d)).length;
+  // Hari kerja berjalan (pecahan): hari kerja penuh yang sudah lewat + progres jam kerja hari yang sedang berjalan,
+  // menurut jam shift lokasi dan skema shift line. Sebelum jam shift termuat → hitung hari kerja utuh seperti semula.
+  const workedDays = (r: { readonly site: string; readonly scheme: number }): number => {
+    const cfg = shiftCfg.data?.[r.site];
+    if (!cfg) return elapsedWork(cutoffDay, r.site);
+    const full: ShiftConfig = { ...DEFAULT_SHIFT_CONFIG, ...cfg };
+    const scheme = r.scheme === 3 ? 3 : 2;
+    let n = 0;
+    for (let day = 1; day <= cutoffDay; day += 1) {
+      if (isWork(day, r.site)) n += workProgress(dateOf(day), nowWib, scheme, full);
+    }
+    return n;
+  };
+
+  const targetBy = new Map((planning.data?.lines ?? []).map((t) => [t.line_code, t]));
+  const data: MRow[] = (lines.data ?? [])
+    .filter((l) => sites[l.location] === 'ok')
+    .map((l) => {
+      const daily = new Map(
+        (metrics.data?.rows ?? []).filter((r) => r.line === l.line_code && r.date).map((r) => [Number(r.date?.slice(8)), r]),
+      );
+      const t = targetBy.get(l.line_code);
+      const monthly = t ? Number(t.target) : null; // Number(): tahan terhadap target yang datang sebagai string
+      const days = t ? t.work_days : elapsedWork(nDays, l.location);
+      const dailyTarget = monthly !== null && days ? monthly / days : null;
+      const actualList = [...daily.values()].filter((r) => r.reports > 0);
+      const actual = actualList.length ? actualList.reduce((a, r) => a + r.actual, 0) : null;
+      const toDate = dailyTarget !== null ? dailyTarget * workedDays({ site: l.location, scheme: l.shift_scheme }) : null;
+      return {
+        line: l.line_code,
+        site: l.location,
+        product: l.series,
+        scheme: l.shift_scheme,
+        monthly,
+        days,
+        dailyTarget,
+        actual,
+        toDate,
+        gap: actual !== null && toDate !== null ? actual - toDate : null,
+        daily,
+      };
+    });
+
+  const band = (a: number | null, t: number | null): string => achievementBand(ratio(a, t), kpi);
+  const dailyOutput = (r: MRow, day: number): number | null => {
+    const m = r.daily.get(day);
+    return day <= cutoffDay && m && m.reports > 0 ? m.actual : null;
+  };
+  const dayTarget = (r: MRow, day: number): number | null => {
+    if (!isWork(day, r.site)) return 0;
+    if (r.dailyTarget !== null) return r.dailyTarget;
+    const p = r.daily.get(day)?.plan;
+    return p && p > 0 ? p : null;
+  };
+  const dayClass = (r: MRow, day: number): string => {
+    if (!isWork(day, r.site)) return 'off';
+    const q = dailyOutput(r, day);
+    if (q === null) return 'missing';
+    return band(q, dayTarget(r, day));
+  };
+  const dayInfo = (r: MRow, day: number): NoOutputDay => ({
+    isWorkDay: isWork(day, r.site),
+    day: dateOf(day),
+    today,
+    target: dayTarget(r, day),
+    output: dailyOutput(r, day),
+  });
+  const noteOf = (r: MRow, day: number): LineNote | undefined => noteMap.get(`${r.line}|${dateOf(day)}`);
+  const pendingOf = (r: MRow, day: number): boolean => noOutputReasonPending(dayInfo(r, day), noteOf(r, day) !== undefined);
+  const pendingCount = (r: MRow): number => {
+    let n = 0;
+    for (let day = 1; day <= cutoffDay; day += 1) if (pendingOf(r, day)) n += 1;
+    return n;
+  };
+
+  const summarize = (list: readonly MRow[]) =>
+    summarizeRows(
+      list.map((r) => ({ ...r, gap: gapFor(r) })),
+      { cutoffDay, workedDays, dailyOutput },
+    );
+
+  return {
+    kpi,
+    sites,
+    visible,
+    multi,
+    period,
+    defaultTab,
+    data,
+    loading: lines.loading || metrics.loading,
+    reasons,
+    reloadNotes: notes.reload,
+    isWork,
+    band,
+    dailyOutput,
+    dayTarget,
+    dayClass,
+    dayInfo,
+    noteOf,
+    pendingOf,
+    pendingCount,
+    summarize,
+  };
+}
+
+export type MonitoringModel = ReturnType<typeof useMonitoringData>;
