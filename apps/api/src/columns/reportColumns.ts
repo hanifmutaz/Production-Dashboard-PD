@@ -51,6 +51,9 @@ const reportColumnsSchema = z.object({
   PRODUCT_SLOTS: z
     .array(z.object({ cl_no: colName, product_name: colName, mo_no: colName, qty: colName, swi: colName, actual: colName }))
     .length(6),
+  // Opsional: `TOTAL OUTPUT ACTUAL n` per slot produk (urutan sama dengan PRODUCT_SLOTS). Bila tidak diisi,
+  // Sales memakai aturan lama (report change model tidak dialokasikan).
+  OUTPUT_ACTUAL_BY_SLOT: z.array(colName).length(6).optional(),
   HOURLY_COLUMNS: z.array(z.tuple([colName, colName])).length(25),
   REJECT_PAIRS: z.array(z.object({ qty: colName, name: colName, minute: colName, masalah: colName, kategori: colName })).length(150),
 });
@@ -83,6 +86,7 @@ export function loadReportColumns(filePath: string): ReportColumns {
 export function listReferencedColumns(rc: ReportColumns): string[] {
   const out: string[] = [...Object.values(rc.COLS)];
   for (const p of rc.PRODUCT_SLOTS) out.push(p.cl_no, p.product_name, p.mo_no, p.qty, p.swi, p.actual);
+  if (rc.OUTPUT_ACTUAL_BY_SLOT) out.push(...rc.OUTPUT_ACTUAL_BY_SLOT);
   for (const [plan, actual] of rc.HOURLY_COLUMNS) out.push(plan, actual);
   for (const r of rc.REJECT_PAIRS) out.push(r.kategori, r.masalah, r.qty, r.name, r.minute);
   return [...new Set(out)];

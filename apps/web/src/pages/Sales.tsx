@@ -116,10 +116,11 @@ function Kpi({
   );
 }
 
-const TIP_PCS = 'Pcs (pasti)\nOutput dari report satu produk. Report change model (lebih dari satu produk) tidak ikut.';
+const TIP_PCS =
+  'Pcs (pasti)\nOutput yang bisa dipastikan per produk: report satu produk, atau change model yang output per CL-nya terisi di ConMas. Change model tanpa output per CL tidak ikut.';
 const TIP_PRICED = 'Pcs ber-harga\nBagian pcs pasti yang produknya punya harga pada tanggal produksi.';
 const TIP_UNALLOC =
-  'Belum teralokasi\nOutput report change model. ConMas hanya punya satu angka per report, jadi tidak ditebak dan tidak masuk Sales.';
+  'Belum teralokasi\nOutput report change model yang output per CL-nya belum terisi di ConMas (biasanya report lama), jadi tidak ditebak dan tidak masuk Sales.';
 const TIP_UNPRICED = 'Harga belum diisi\nPcs yang produknya belum punya harga. Tidak dihitung sebagai Sales (bukan dianggap 0).';
 const tipSales = (cur: Cur): string =>
   `Sales (${cur})\nPcs ber-harga × harga per pcs, dikonversi dengan kurs bulan produksi. "—" = belum bisa dihitung.`;
@@ -455,7 +456,8 @@ function ReportView({
                 <Chp t="Belum teralokasi" tone="wa" />
                 <p>
                   <b>{pcsFmt(d.unallocated.pcs)} pcs</b> dari {pcsFmt(t.mixedReportCount)} report berisi lebih dari satu produk (change
-                  model). ConMas hanya mencatat satu angka output per report, jadi nilainya tidak ditebak dan tidak masuk total. {rangeText}
+                  model) dan output per CL-nya belum terisi di ConMas (biasanya report lama), jadi nilainya tidak ditebak dan tidak masuk
+                  total. {rangeText}
                 </p>
               </div>
             </article>
@@ -921,7 +923,7 @@ export function Sales() {
   return (
     <div className="page">
       <PageLead
-        note={`Sales ${siteName(location)}: output × harga per pcs, dikonversi ke Yen pusat. Angka tidak ditebak: report change model dan produk tanpa harga ditampilkan terpisah.`}
+        note={`Sales ${siteName(location)}: output × harga per pcs, dikonversi ke Yen pusat. Angka tidak ditebak: change model tanpa output per CL dan produk tanpa harga ditampilkan terpisah.`}
       >
         <Tabs tab={tab} onTab={setTab} />
       </PageLead>

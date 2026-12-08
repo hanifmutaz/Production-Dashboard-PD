@@ -303,14 +303,18 @@ ORDER BY ${c.lineExpr}, ${c.mustRef(C.tanggal)} DESC, ${updated} DESC NULLS LAST
 
   /**
    * Bahan Sales: output_actual (net) per report + CL No produk yang terisi. Ringan (tanpa kolom per jam).
-   * Qty slot produk sengaja tidak dibaca: itu qty order MO, bukan hasil produksi.
+   * Qty slot produk (`QTY n`) sengaja tidak dibaca: itu qty order MO, bukan hasil produksi.
+   * Bila mapping OUTPUT_ACTUAL_BY_SLOT dipasang, output per CL (`TOTAL OUTPUT ACTUAL n`) ikut dibaca
+   * supaya report change model bisa dialokasikan per CL; kunci CL tetap dari kolom teks slot produk.
    */
   async fetchSalesReports(lines: readonly string[], start: string, end: string): Promise<SalesReport[]> {
     if (lines.length === 0) return [];
     const c = this.cols;
     const n = lines.length;
+    const bySlot = c.rc.OUTPUT_ACTUAL_BY_SLOT;
     const parts = [`${c.lineExpr} AS line`, `${c.dateText} AS date`, `${c.num(c.rc.COLS.output_actual)} AS actual`];
     c.rc.PRODUCT_SLOTS.forEach((p, i) => parts.push(`${c.text(p.cl_no)} AS p${i}_cl_no`, `${c.text(p.product_name)} AS p${i}_name`));
+    if (bySlot) bySlot.forEach((col, i) => parts.push(`${c.num(col)} AS p${i}_out`));
     const sql = `SELECT ${parts.join(', ')}
 FROM ${c.view}
 WHERE ${c.productionModePredicate} AND ${c.lineExpr} IN (${placeholders(n)})
@@ -323,11 +327,20 @@ ORDER BY 2, 1`;
         const clNo = toText(r[`p${i}_cl_no`]);
         if (clNo !== null && !seen.has(clNo)) seen.set(clNo, toText(r[`p${i}_name`]));
       });
-      return {
+      const report: SalesReport = {
         line: String(r['line']),
         date: String(r['date']),
         actual: toNum(r['actual']),
         products: [...seen].map(([clNo, name]) => ({ clNo, name })),
+      };
+      if (!bySlot) return report;
+      return {
+        ...report,
+        slots: c.rc.PRODUCT_SLOTS.map((_, i) => ({
+          clNo: toText(r[`p${i}_cl_no`]),
+          name: toText(r[`p${i}_name`]),
+          pcs: toNum(r[`p${i}_out`]),
+        })),
       };
     });
   }

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { computeSales, convert, priceOn, rateToJpy, salesRows, type SalesFxRate, type SalesPrice, type SalesReport } from './sales.js';
+import {
+  allocateReport,
+  computeSales,
+  convert,
+  priceOn,
+  rateToJpy,
+  salesRows,
+  type SalesFxRate,
+  type SalesPrice,
+  type SalesReport,
+} from './sales.js';
 
 const prices: SalesPrice[] = [
   { clNo: 'A', currency: 'JPY', price: 10, effectiveFrom: '2026-01-01' },
@@ -183,5 +193,111 @@ describe('salesRows (bahan export)', () => {
     expect(rows[1]).toMatchObject({ jpy: null, idr: null, price: null });
     expect(rows[2]).toMatchObject({ jpy: null, jpyMin: 1000, jpyMax: 2000, candidates: ['A', 'C'] });
     expect(rows[3]).toMatchObject({ jpy: null, idr: 100000 });
+  });
+});
+
+const slot = (clNo: string | null, pcs: number | null) => ({ clNo, name: null, pcs });
+
+describe('allocateReport (output per CL dari TOTAL OUTPUT ACTUAL n)', () => {
+  it('Σ slot = output_actual: satu bagian per CL; CL No sama di beberapa slot dijumlahkan', () => {
+    const parts = allocateReport(rep({ actual: 200, slots: [slot('A', 60), slot('C', 100), slot('A', 40), slot(null, 0)] }));
+    expect(parts).toEqual([
+      { clNo: 'A', name: null, pcs: 100 },
+      { clNo: 'C', name: null, pcs: 100 },
+    ]);
+  });
+
+  it('slot ber-output 0 diabaikan walau CL No terisi', () => {
+    expect(allocateReport(rep({ actual: 80, slots: [slot('A', 80), slot('C', 0)] }))).toEqual([{ clNo: 'A', name: null, pcs: 80 }]);
+  });
+
+  it('tidak bisa dialokasikan: slot tidak ada, semua kosong, atau Σ slot ≠ output_actual', () => {
+    expect(allocateReport(rep({}))).toBeNull();
+    expect(allocateReport(rep({ slots: [slot('A', null), slot('C', 0)] }))).toBeNull();
+    expect(allocateReport(rep({ actual: 200, slots: [slot('A', 120), slot('C', 70)] }))).toBeNull();
+    expect(allocateReport(rep({ actual: 0, slots: [slot('A', 0)] }))).toBeNull();
+  });
+});
+
+describe('computeSales: report change model dengan output per CL', () => {
+  const mixed = (over: Partial<SalesReport> = {}): SalesReport =>
+    rep({
+      actual: 200,
+      products: [
+        { clNo: 'A', name: 'Konektor A' },
+        { clNo: 'C', name: 'Konektor C' },
+      ],
+      slots: [slot('A', 120), slot('C', 80)],
+      ...over,
+    });
+
+  it('dialokasikan pasti per CL: pcs × harga masing-masing, tidak ada belum teralokasi', () => {
+    const r = computeSales([mixed()], prices, fx);
+    expect(r.totals).toMatchObject({
+      pcs: 200,
+      pcsAll: 200,
+      reportCount: 1,
+      mixedReportCount: 0,
+      unallocatedPcs: 0,
+      jpy: 120 * 10 + 80 * 5,
+    });
+    expect(r.unallocated).toMatchObject({ pcs: 0, jpyMin: null, jpyMax: null });
+    expect(r.byProduct.map((p) => [p.key, p.pcs])).toEqual([
+      ['A', 120],
+      ['C', 80],
+    ]);
+    expect(r.byLine[0]).toMatchObject({ key: 'L01', pcs: 200 });
+    expect(r.daily[0]).toMatchObject({ pcs: 200, unallocatedPcs: 0 });
+  });
+
+  it('dua CL tetapi hanya satu yang berproduksi: dihitung pasti untuk CL itu (bukan campuran)', () => {
+    const r = computeSales([mixed({ actual: 80, slots: [slot('A', 80), slot('C', 0)] })], prices, fx);
+    expect(r.totals).toMatchObject({ pcs: 80, mixedReportCount: 0, jpy: 800 });
+    expect(r.byProduct.map((p) => p.key)).toEqual(['A']);
+  });
+
+  it('harga CL yang satu kosong: hanya bagian itu belum ber-harga, CL lain tetap terhitung', () => {
+    const r = computeSales([mixed({ actual: 150, slots: [slot('A', 100), slot('Z', 50)] })], prices, fx);
+    expect(r.totals).toMatchObject({ pcs: 150, pricedPcs: 100, unpricedPcs: 50, jpy: 1000 });
+  });
+
+  it('slot ber-output tanpa CL No: masuk (tanpa produk) sebagai belum ber-harga, tidak hilang', () => {
+    const r = computeSales([mixed({ actual: 150, slots: [slot('A', 100), slot(null, 50)] })], prices, fx);
+    expect(r.totals).toMatchObject({ pcs: 150, unpricedPcs: 50 });
+    expect(r.byProduct.some((p) => p.key === '(tanpa produk)' && p.pcs === 50)).toBe(true);
+  });
+
+  it('Σ slot tidak cocok output_actual: kembali ke aturan lama (belum teralokasi, rentang min–max)', () => {
+    const r = computeSales([mixed({ slots: [slot('A', 120), slot('C', 70)] })], prices, fx);
+    expect(r.totals).toMatchObject({ pcs: 0, mixedReportCount: 1, unallocatedPcs: 200 });
+    expect(r.unallocated).toMatchObject({ pcs: 200, jpyMin: 1000, jpyMax: 2000 });
+  });
+
+  it('report lama (slot kosong) dan report baru bercampur dalam satu rentang', () => {
+    const r = computeSales([mixed(), mixed({ date: '2026-11-11', slots: [slot('A', null), slot('C', null)] })], prices, fx);
+    expect(r.totals).toMatchObject({ pcs: 200, mixedReportCount: 1, unallocatedPcs: 200, reportCount: 2 });
+  });
+});
+
+describe('salesRows: report change model dengan output per CL', () => {
+  it('satu baris pasti per CL, bukan satu baris campuran', () => {
+    const rows = salesRows(
+      [
+        rep({
+          actual: 200,
+          products: [
+            { clNo: 'A', name: null },
+            { clNo: 'C', name: null },
+          ],
+          slots: [slot('A', 120), slot('C', 80)],
+        }),
+      ],
+      prices,
+      fx,
+    );
+    expect(rows.map((r) => [r.clNo, r.pcs, r.status, r.jpy])).toEqual([
+      ['A', 120, 'pasti', 1200],
+      ['C', 80, 'pasti', 400],
+    ]);
   });
 });

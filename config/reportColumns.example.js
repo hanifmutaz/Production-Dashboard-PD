@@ -85,6 +85,19 @@ const PRODUCT_SLOTS = [
   { cl_no: "cluster_1_69_t", product_name: "cluster_1_70_t", mo_no: "cluster_1_71_t", qty: "cluster_1_72_n", swi: "cluster_1_74_n", actual: "cluster_1_75_n" },
 ];
 
+// Output pabrik per CL: `TOTAL OUTPUT ACTUAL 1..6` (urutan sama dengan PRODUCT_SLOTS di atas).
+// Dipakai Sales untuk mengalokasikan report change model per CL. Opsional; tanpa ini Sales memakai
+// aturan lama (report >1 produk masuk "belum teralokasi"). Catatan: kolom `CL NO. n` bertipe numeric
+// (cluster_1_2775_n, 2798, 2821, 2844, 2867, 2890) kosong di data, jadi kunci CL tetap dari PRODUCT_SLOTS.cl_no.
+const OUTPUT_ACTUAL_BY_SLOT = [
+  "cluster_1_2784_n",
+  "cluster_1_2807_n",
+  "cluster_1_2830_n",
+  "cluster_1_2853_n",
+  "cluster_1_2876_n",
+  "cluster_1_2899_n",
+];
+
 // 25 slot output per jam (urutan fisik form, BUKAN jam absolut). [plan, actual]
 // Label jam dihitung dari HOURLY_BASE_START_HOUR(6) + index + HOURLY_SLOT_OFFSET.
 const HOURLY_COLUMNS = [
@@ -270,4 +283,4 @@ const REJECT_PAIRS = [
   { qty: "cluster_1_2768_n", name: "cluster_1_2769_t", minute: "cluster_1_2770_n", masalah: "cluster_1_2764_t", kategori: "cluster_1_2761_t" },
 ];
 
-module.exports = { VIEW, COLS, LEGACY_ALIASES, PRODUCT_SLOTS, HOURLY_COLUMNS, REJECT_PAIRS };
+module.exports = { VIEW, COLS, LEGACY_ALIASES, PRODUCT_SLOTS, OUTPUT_ACTUAL_BY_SLOT, HOURLY_COLUMNS, REJECT_PAIRS };

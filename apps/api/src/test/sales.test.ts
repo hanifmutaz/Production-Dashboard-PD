@@ -168,6 +168,32 @@ describe('sales: hitungan', () => {
     expect(d.daily.map((x: { key: string }) => x.key)).toEqual(['2026-11-10', '2026-11-12']);
   });
 
+  it('output per CL (TOTAL OUTPUT ACTUAL n) mengalokasikan change model; report lama tetap belum teralokasi', async () => {
+    const { h, admin } = await seeded();
+    h.addReports([
+      // Baru: A 120 + C 80 = 200 → pasti per CL.
+      {
+        ...rep('L02', '2026-11-20', 200, ['A', 'C']),
+        products: [
+          { cl: 'A', name: 'Produk A', mo: 'MO0', qty: 9999, output: 120 },
+          { cl: 'C', name: 'Produk C', mo: 'MO1', qty: 9999, output: 80 },
+        ],
+      },
+      // Slot terisi tetapi Σ ≠ output_actual → aturan lama.
+      {
+        ...rep('L03', '2026-11-21', 100, ['A', 'C']),
+        products: [
+          { cl: 'A', name: 'Produk A', mo: 'MO0', qty: 9999, output: 30 },
+          { cl: 'C', name: 'Produk C', mo: 'MO1', qty: 9999, output: 30 },
+        ],
+      },
+    ]);
+    const d = (await admin.get(`/api/v3/sales/report?${RANGE}`)).body.data;
+    // Dari seeded(): pasti 180 pcs / 1.300 JPY, campuran 200 pcs. Tambahan: 120×10 + 80×5 = 1.600 pasti; campuran lama +100.
+    expect(d.totals).toMatchObject({ pcs: 380, jpy: 1300 + 1600, mixedReportCount: 2, unallocatedPcs: 300, pcsAll: 680 });
+    expect(d.byProduct.find((p: { key: string }) => p.key === 'C')).toMatchObject({ pcs: 80, jpy: 400 });
+  });
+
   it('harga baru = baris baru berlaku mulai tanggalnya; riwayat lama tidak berubah', async () => {
     const { admin, price } = await seeded();
     expect((await price('A', 12, '2026-11-11')).status).toBe(201);

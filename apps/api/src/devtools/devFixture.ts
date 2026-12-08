@@ -46,6 +46,8 @@ export interface ReportSpec {
     readonly qty: number;
     readonly swi?: number;
     readonly actual?: number;
+    /** Output pabrik slot ini (`TOTAL OUTPUT ACTUAL n`); null/absen = belum diisi (report lama). */
+    readonly output?: number;
   }[];
   readonly rejects?: readonly {
     readonly slot: number;
@@ -116,6 +118,8 @@ export function buildRow(rc: ReportColumns, spec: ReportSpec): FixtureRow {
     row[slot.qty] = p.qty;
     row[slot.swi] = p.swi ?? null;
     row[slot.actual] = p.actual ?? null;
+    const outCol = rc.OUTPUT_ACTUAL_BY_SLOT?.[i];
+    if (outCol) row[outCol] = p.output ?? null;
   });
   for (const r of spec.rejects ?? []) {
     const slot = rc.REJECT_PAIRS[r.slot];
