@@ -86,16 +86,19 @@ function Lmc({
     </div>
   );
 }
+const formatKpiPercent = (value: number | null): string =>
+  value === null || !Number.isFinite(value) ? '–' : new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+
 function Lav({ lb, p, c }: { readonly lb: string; readonly p: number | null; readonly c: string }) {
   return (
     <div className="av">
       <small>{lb}</small>
       <b className={c}>
-        {p === null ? '-' : p}
+        {formatKpiPercent(p)}
         <em>%</em>
       </b>
       <div className="tk">
-        <i className={c.startsWith('ach-') ? c : `bgc-${c}`} style={{ width: `${Math.max(0, Math.min(100, p ?? 0))}%` }}></i>
+        <i className={c.startsWith('ach-') ? c : `bgc-${c}`} style={{ width: `${Math.max(0, Math.min(100, Number.isFinite(p) ? (p ?? 0) : 0))}%` }}></i>
       </div>
     </div>
   );
@@ -154,8 +157,8 @@ function HourTable({
         const c = h.pct === null ? 'dm' : cc(h.pct);
         return (
           <td className={c} style={{ fontWeight: 700 }}>
-            {h.pct === null ? '-' : `${h.pct}%`}
-            {h.pct === null ? null : <span className={`pbar ${c}`} style={{ width: `${Math.min(h.pct, 100)}%` }}></span>}
+            {h.pct === null || !Number.isFinite(h.pct) ? '–' : `${formatKpiPercent(h.pct)}%`}
+            {h.pct === null || !Number.isFinite(h.pct) ? null : <span className="hour-progress" aria-hidden="true"><span className={`pbar ${c}`} style={{ width: `${Math.max(0, Math.min(h.pct, 100))}%` }} /></span>}
           </td>
         );
       },
@@ -514,7 +517,7 @@ export function LineDetail({ line }: { readonly line: string }) {
             <Lav lb="Bekidoritsu" p={bek} c={cc(bek)} />
             <Lav
               lb={`OEE${rg ? ' (periode)' : ' (shift)'}`}
-              p={oeeShown === null ? null : Math.round(oeeShown)}
+              p={oeeShown}
               c={cc(achievedMetric(oeeShown, 'oee', kpi))}
             />
           </div>
