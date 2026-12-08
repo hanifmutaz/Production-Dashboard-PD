@@ -101,9 +101,8 @@ describe('master data & target', () => {
     expect((await admin.put('/api/v3/lines/L01', { shift_scheme: 2, tempat: 'internal', version: l01.version })).status).toBe(409);
   });
 
-  it('planning: target line simpan & update; target lokasi ikut terbaca', async () => {
+  it('planning: target line simpan & update; target lokasi = Σ target line', async () => {
     const { admin } = await setup();
-    await admin.put('/api/v3/executive/target', { year: 2026, month: 11, tempat: 'internal', target: 21000 });
     const a = await admin.put('/api/v3/planning/line', { line_code: 'L01', year: 2026, month: 11, target: 30000, work_days: 21 });
     expect(a.body.data.version).toBe(1);
     expect((await admin.put('/api/v3/planning/line', { line_code: 'L01', year: 2026, month: 11, target: 1, work_days: 21 })).status).toBe(
@@ -119,7 +118,7 @@ describe('master data & target', () => {
       version: 1,
     });
     const g = await admin.get('/api/v3/planning?year=2026&month=11');
-    expect(g.body.data.locations).toHaveLength(1);
+    expect(g.body.data.locations).toEqual([{ location: 'internal', year: 2026, month: 11, target: 31000 }]);
     expect(g.body.data.lines[0]).toMatchObject({ line_code: 'L01', work_days: 20, note: 'revisi', version: 2 });
     expect((await admin.put('/api/v3/planning/line', { line_code: 'L01', year: 2026, month: 11, target: -1, work_days: 0 })).status).toBe(
       400,
@@ -229,7 +228,7 @@ it.each(['hub', 'executive'])('TV Departemen %s hanya membaca layar terdaftar sa
   expect((await get('/reporting/trend/range' + range)).status).toBe(screen === 'hub' ? 200 : 403);
   expect((await get('/executive/month?year=2026&month=11')).status).toBe(screen === 'executive' ? 200 : 403);
   expect((await get('/planning?year=2026&month=11')).status).toBe(403);
-  expect((await request(h.app).put('/api/v3/executive/target').set('authorization', token)).status).toBe(403);
+  expect((await request(h.app).put('/api/v3/planning/line').set('authorization', token)).status).toBe(403);
   expect((await admin.post('/api/v3/access/devices/' + pair.body.data.device.id + '/revoke', {})).status).toBe(204);
   expect((await get('/auth/me')).status).toBe(401);
 });

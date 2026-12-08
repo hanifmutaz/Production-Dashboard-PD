@@ -177,7 +177,7 @@ describe('OQ-014: Executive s/d kemarin + progres hari ini', () => {
       { ...complete, date: '2026-11-03', actual: 15000 },
       { ...complete, actual: 400 },
     ]);
-    await admin.put('/api/v3/executive/target', { year: 2026, month: 11, tempat: 'internal', target: 21000 });
+    await admin.put('/api/v3/planning/line', { line_code: 'L01', year: 2026, month: 11, target: 21000, work_days: 21 });
     const res = await admin.get('/api/v3/executive/month?year=2026&month=11');
     const internal = res.body.data.locations[0];
     expect(internal.split).toEqual({

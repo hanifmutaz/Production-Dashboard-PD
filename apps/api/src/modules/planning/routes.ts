@@ -47,7 +47,7 @@ export function planningRoutes(pool: DbPool, calendar: CalendarLookup): Router {
     try {
       const q = parseInput(z.object({ year, month }), req.query);
       const locations = await pool.query(
-        `SELECT location, year, month, target, version FROM targets WHERE year = $1 AND month = $2 ORDER BY location`,
+        `SELECT l.location, t.year, t.month, SUM(t.target) AS target FROM line_targets t JOIN lines l ON l.line_code = t.line_code WHERE l.active = true AND t.year = $1 AND t.month = $2 GROUP BY l.location, t.year, t.month ORDER BY l.location`,
         [q.year, q.month],
       );
       const lines = await pool.query(

@@ -224,7 +224,8 @@ export function LinesPanel({ lookups, onChange }: { readonly lookups: Lookups; r
 
 // ---------- Target Produksi ----------
 interface Plan {
-  readonly locations: readonly { location: string; target: number; version: number }[];
+  /** Σ target line aktif per lokasi (dihitung server dari line_targets; tidak diinput manual). */
+  readonly locations: readonly { location: string; target: number }[];
   readonly lines: readonly { line_code: string; target: number; work_days: number; note: string; version: number }[];
 }
 
@@ -266,9 +267,7 @@ function MonthTargets({
   for (const t of plan.data?.lines ?? []) {
     saved.set('line:' + t.line_code, { qty: String(t.target), days: String(t.work_days), note: t.note, version: t.version });
   }
-  for (const t of plan.data?.locations ?? []) {
-    saved.set('loc:' + t.location, { qty: String(t.target), days: '', note: '', version: t.version });
-  }
+  const locationTotal = new Map((plan.data?.locations ?? []).map((t) => [t.location, t.target]));
   const baseline = (id: string): TargetDraft =>
     saved.get(id) ?? {
       qty: '',
@@ -293,7 +292,7 @@ function MonthTargets({
         setMessage([`Isi target ${label} dengan angka bulat 0–1.000.000.000 pcs.`, true]);
         return;
       }
-      if (id.startsWith('line:') && (!/^\d+$/.test(d.days) || Number(d.days) < 1 || Number(d.days) > 31)) {
+      if (!/^\d+$/.test(d.days) || Number(d.days) < 1 || Number(d.days) > 31) {
         setMessage([`Isi hari kerja ${label} antara 1 dan 31.`, true]);
         return;
       }
@@ -309,11 +308,7 @@ function MonthTargets({
       for (const [id, d] of pending) {
         current = id.slice(id.indexOf(':') + 1);
         const body = { year, month, target: Number(d.qty), version: d.version };
-        if (id.startsWith('loc:')) {
-          await api.put('/api/v3/executive/target', { ...body, tempat: current });
-        } else {
-          await api.put('/api/v3/planning/line', { ...body, line_code: current, work_days: Number(d.days), note: d.note });
-        }
+        await api.put('/api/v3/planning/line', { ...body, line_code: current, work_days: Number(d.days), note: d.note });
         completed += 1;
         setDrafts((old) => omitKey(old, id));
       }
@@ -367,7 +362,7 @@ function MonthTargets({
     <>
       <section className="settings-card settings-list">
         <header>
-          <h3>Target lokasi</h3>
+          <h3>Target lokasi (total target line)</h3>
           <input
             type="month"
             aria-label="Bulan target"
@@ -386,7 +381,6 @@ function MonthTargets({
               <tr>
                 <th>Lokasi</th>
                 <th>Target bulanan (pcs)</th>
-                {canEdit && <th>Aksi</th>}
               </tr>
             </thead>
             <tbody>
@@ -394,9 +388,12 @@ function MonthTargets({
                 <tr key={site}>
                   <th scope="row">{siteName(site)}</th>
                   <td>
-                    {sites[site] === 'ok' || saved.has('loc:' + site) ? input('loc:' + site, `Target ${siteName(site)}`, 'qty') : 'On Hold'}
+                    {sites[site] === 'ok' || locationTotal.has(site)
+                      ? locationTotal.has(site)
+                        ? fmt(locationTotal.get(site) ?? 0)
+                        : '—'
+                      : 'On Hold'}
                   </td>
-                  {canEdit && <td>{undo('loc:' + site)}</td>}
                 </tr>
               ))}
             </tbody>

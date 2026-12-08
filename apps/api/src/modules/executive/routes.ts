@@ -32,42 +32,6 @@ export function executiveRoutes(svc: ExecutiveService, pool: DbPool): Router {
     }
   });
 
-  r.put('/target', requirePermission('config.edit'), async (req, res, next) => {
-    try {
-      const b = parseInput(
-        z.object({
-          year: z.number().int().min(2000).max(2100),
-          month: z.number().int().min(1).max(12),
-          tempat,
-          target: z.number().min(0).finite(),
-          version: versionField,
-        }),
-        req.body,
-      );
-      if (!canSeeLocation(req.principal?.locations ?? [], b.tempat)) throw forbidden();
-      const userId = req.principal?.id ?? null;
-      const row = await withTransaction(pool, async (tx) => {
-        const saved = await saveVersioned(tx, {
-          version: b.version,
-          insertSql: `INSERT INTO targets (location, year, month, target, updated_by) VALUES ($1, $2, $3, $4, $5) RETURNING location, year, month, target, version`,
-          insertParams: [b.tempat, b.year, b.month, b.target, userId],
-          updateSql: `UPDATE targets SET target = $4, updated_by = $5, version = version + 1, updated_at = now()
-                      WHERE location = $1 AND year = $2 AND month = $3 AND version = $6 RETURNING location, year, month, target, version`,
-          updateParams: [b.tempat, b.year, b.month, b.target, userId],
-        });
-        await recordAudit(tx, req, {
-          action: 'executive.target.save',
-          target: `${b.tempat}/${b.year}-${b.month}`,
-          detail: { target: b.target, version: saved['version'] },
-        });
-        return saved;
-      });
-      res.json({ data: row, status: 'ok' });
-    } catch (e) {
-      next(e);
-    }
-  });
-
   r.get('/calendar', requirePermission('dashboard.view', 'config.view'), async (req, res, next) => {
     try {
       const q = parseInput(z.object({ year, month, tempat }), req.query);

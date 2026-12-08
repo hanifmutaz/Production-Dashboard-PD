@@ -135,9 +135,7 @@ export function Executive() {
   const [data, setData] = useState<ApiMonth | null>(null);
   const [error, setError] = useState('');
   const [edit, setEdit] = useState<Partial<Record<Site, boolean>>>({});
-  const [draft, setDraft] = useState<Partial<Record<Site, string>>>({});
   const [calendarFor, setCalendarFor] = useState<Site | null>(null);
-  const [saving, setSaving] = useState(false);
   const canEdit = can('config.edit');
 
   const load = useCallback(async () => {
@@ -161,33 +159,6 @@ export function Executive() {
     setTimeout(() => {
       if (el.textContent === text) el.textContent = '';
     }, 3500);
-  };
-
-  const save = async (row: Row): Promise<void> => {
-    const raw = draft[row.key] ?? String(row.monthly ?? '');
-    const target = Number(raw);
-    if (raw === '' || !Number.isFinite(target) || target < 0 || target > 1_000_000_000) {
-      note('Target harus angka 0 sampai 1.000.000.000.');
-      return;
-    }
-    if (saving) return;
-    setSaving(true);
-    try {
-      await api.put('/api/v3/executive/target', {
-        year: yr,
-        month: mo + 1,
-        tempat: row.key,
-        target: Math.round(target),
-        ...(row.targetVersion !== null ? { version: row.targetVersion } : {}),
-      });
-      setEdit({ ...edit, [row.key]: false });
-      note('Target disimpan.');
-      await load();
-    } catch (e) {
-      note(e instanceof ApiError ? e.message : 'Target gagal disimpan.');
-    } finally {
-      setSaving(false);
-    }
   };
 
   const years: number[] = [];
@@ -355,7 +326,6 @@ export function Executive() {
               <tbody role="rowgroup">
                 {rows.flatMap((row) => {
                   const editing = canEdit && row.status === 'ok' && Boolean(edit[row.key]);
-                  const tgt = draft[row.key] ?? String(row.monthly ?? '');
                   const onHold = row.status !== 'ok';
                   return [
                     <tr className="exec-location-row" role="row" key={row.key}>
@@ -374,13 +344,12 @@ export function Executive() {
                             className="btn exec-edit"
                             type="button"
                             data-edit={row.key}
-                            data-tip={`Edit target ${row.name}`}
+                            data-tip={`Edit hari kerja ${row.name}`}
                             aria-controls={`exec-editor-row-${row.key}`}
                             aria-expanded={editing}
-                            aria-label={`Edit target ${row.name}`}
+                            aria-label={`Edit hari kerja ${row.name}`}
                             onClick={() => {
                               setEdit({ ...edit, [row.key]: !editing });
-                              setDraft({ ...draft, [row.key]: String(row.monthly ?? 0) });
                             }}
                           >
                             <Icon name="edit" size={16} />
@@ -411,18 +380,10 @@ export function Executive() {
                         <td role="cell" colSpan={6}>
                           {editing ? (
                             <div className="edp exec-editor" id={`exec-editor-${row.key}`}>
-                              <label>
-                                Target bulanan (pcs)
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max="1000000000"
-                                  step="1"
-                                  id={`e-${row.key}-tgt`}
-                                  value={tgt}
-                                  onChange={(e) => setDraft({ ...draft, [row.key]: e.target.value })}
-                                />
-                              </label>
+                              <div>
+                                <span>Target bulanan (Σ target line)</span>{' '}
+                                <strong id={`e-${row.key}-tgt`}>{row.monthly === null ? '—' : fmt(row.monthly)}</strong> pcs
+                              </div>
                               <div className="exec-edit-calendar">
                                 <span>Hari kerja</span>
                                 <button
@@ -438,17 +399,11 @@ export function Executive() {
                               <div className="exec-edit-summary">
                                 <span>
                                   Plan harian{' '}
-                                  <strong id={`e-${row.key}-pd`}>{tgt !== '' && row.days ? fmt(Number(tgt) / row.days) : '—'}</strong> pcs
+                                  <strong id={`e-${row.key}-pd`}>
+                                    {row.monthly !== null && row.days ? fmt(row.monthly / row.days) : '—'}
+                                  </strong>{' '}
+                                  pcs
                                 </span>
-                                <button
-                                  className="btn pri"
-                                  type="button"
-                                  data-save={row.key}
-                                  disabled={saving}
-                                  onClick={() => void save(row)}
-                                >
-                                  Simpan
-                                </button>
                               </div>
                             </div>
                           ) : null}

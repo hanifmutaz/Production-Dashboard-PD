@@ -68,14 +68,19 @@ export class ExecutiveService {
     return { holidays: normalizeHolidays(year, month, raw), version: Number(r['version']) };
   }
 
-  async getTarget(tempat: Tempat, year: number, month: number): Promise<{ target: number; version: number } | null> {
-    const { rows } = await this.db.query(`SELECT target, version FROM targets WHERE location = $1 AND year = $2 AND month = $3`, [
-      tempat,
-      year,
-      month,
-    ]);
+  /**
+   * Target bulanan lokasi = Σ target per line (line_targets) milik line aktif di lokasi itu.
+   * Tidak ada input manual per lokasi; null bila belum ada satu pun line yang punya target bulan tsb.
+   */
+  async getTarget(tempat: Tempat, year: number, month: number): Promise<{ target: number; version: null } | null> {
+    const { rows } = await this.db.query(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(t.target), 0) AS total
+         FROM line_targets t JOIN lines l ON l.line_code = t.line_code
+        WHERE l.location = $1 AND l.active = true AND t.year = $2 AND t.month = $3`,
+      [tempat, year, month],
+    );
     const r = rows[0];
-    return r ? { target: Number(r['target']), version: Number(r['version']) } : null;
+    return r && Number(r['n']) > 0 ? { target: Number(r['total']), version: null } : null;
   }
 
   /** Actual bulanan internal dengan cache singkat (default 30 detik, sama dengan dashboard lama). */

@@ -22,7 +22,7 @@ describe('otorisasi per role (INV-004)', () => {
   });
 
   const writeCalls: [string, string, unknown][] = [
-    ['put', '/api/v3/executive/target', { year: 2026, month: 11, tempat: 'internal', target: 1000 }],
+    ['put', '/api/v3/planning/line', { line_code: 'L01', year: 2026, month: 11, target: 1000, work_days: 21 }],
     ['put', '/api/v3/executive/calendar', { year: 2026, month: 11, tempat: 'internal', holidays: [] }],
     ['put', '/api/v3/lines/L09', { shift_scheme: 2, tempat: 'internal' }],
     ['put', '/api/v3/settings/kpi', { value: { oee: 85 } }],
@@ -218,20 +218,20 @@ describe('device pairing (INV-005) & kiosk read-only', () => {
 });
 
 describe('optimistic locking (INV-006) & audit (INV-008)', () => {
-  it('target: simpan baru, update dengan version, version basi → 409; tercatat di audit', async () => {
+  it('target line: simpan baru, update dengan version, version basi → 409; tercatat di audit', async () => {
     const h = await createHarness();
     await h.createUser('admin1', 'admin');
     const admin = await loginAs(h, 'admin1');
-    const base = { year: 2026, month: 11, tempat: 'internal', target: 21000 };
-    const created = await admin.put('/api/v3/executive/target', base);
+    const base = { line_code: 'L01', year: 2026, month: 11, target: 21000, work_days: 21 };
+    const created = await admin.put('/api/v3/planning/line', base);
     expect(created.body.data.version).toBe(1);
-    expect((await admin.put('/api/v3/executive/target', { ...base, target: 1 })).status).toBe(409); // insert ulang tanpa version
-    expect((await admin.put('/api/v3/executive/target', { ...base, target: 22000, version: 1 })).body.data.version).toBe(2);
-    const stale = await admin.put('/api/v3/executive/target', { ...base, target: 99, version: 1 });
+    expect((await admin.put('/api/v3/planning/line', { ...base, target: 1 })).status).toBe(409); // insert ulang tanpa version
+    expect((await admin.put('/api/v3/planning/line', { ...base, target: 22000, version: 1 })).body.data.version).toBe(2);
+    const stale = await admin.put('/api/v3/planning/line', { ...base, target: 99, version: 1 });
     expect(stale.status).toBe(409);
     expect(stale.body.error.code).toBe('VERSION_CONFLICT');
-    expect(Number(h.dashboardDb.public.one(`SELECT target FROM targets`)['target'])).toBe(22000);
-    expect(h.dashboardDb.public.many(`SELECT action FROM audit_log WHERE action = 'executive.target.save'`).length).toBe(2);
+    expect(Number(h.dashboardDb.public.one(`SELECT target FROM line_targets`)['target'])).toBe(22000);
+    expect(h.dashboardDb.public.many(`SELECT action FROM audit_log WHERE action = 'planning.line.save'`).length).toBe(2);
   });
 });
 
@@ -241,8 +241,8 @@ describe('executive', () => {
     await h.createUser('admin1', 'admin');
     const admin = await loginAs(h, 'admin1');
     h.addReports([{ line: 'L01', date: '2026-11-03', shift: 'Shift 1 (2 Shift)', plan: 100, actual: 15000 }]);
-    await admin.put('/api/v3/executive/target', { year: 2026, month: 11, tempat: 'internal', target: 21000 });
-    await admin.put('/api/v3/executive/target', { year: 2026, month: 11, tempat: 'sgp', target: 5000 });
+    await admin.put('/api/v3/planning/line', { line_code: 'L01', year: 2026, month: 11, target: 21000, work_days: 21 });
+    await admin.put('/api/v3/planning/line', { line_code: 'S01', year: 2026, month: 11, target: 5000, work_days: 21 });
     const res = await admin.get('/api/v3/executive/month?year=2026&month=11');
     const [internal, sgp] = res.body.data.locations;
     expect(internal.achievement).toMatchObject({ actual: 15000, targetHariIni: 17000, achievementPct: 71.4 });

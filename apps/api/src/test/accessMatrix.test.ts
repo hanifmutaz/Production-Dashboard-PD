@@ -15,6 +15,8 @@ import { loginAs } from './agent.js';
  */
 const SITES = ['internal', 'sgp', 'systech'] as const;
 type Site = (typeof SITES)[number];
+/** Line contoh per lokasi di harness (systech belum punya line). */
+const LINE_OF: Partial<Record<Site, string>> = { internal: 'L01', sgp: 'S01' };
 
 const LOGINS: ReadonlyArray<{ readonly user: string; readonly scope: readonly Site[] }> = [
   { user: 'hirose1', scope: ['internal', 'sgp', 'systech'] },
@@ -141,8 +143,11 @@ describe('matriks akses lokasi: Hirose / SGP / Systech', () => {
       const s = sessions[user as keyof typeof sessions];
       for (const site of SITES) {
         const expected = scope.includes(site) ? [200, 201, 409] : [403];
-        const target = await s.put('/api/v3/executive/target', { year: 2026, month: 11, tempat: site, target: 1000 });
-        expect(expected, `${user} target ${site} → ${target.status}`).toContain(target.status);
+        const line = LINE_OF[site];
+        if (line) {
+          const target = await s.put('/api/v3/planning/line', { line_code: line, year: 2026, month: 11, target: 1000, work_days: 21 });
+          expect(expected, `${user} target ${site} → ${target.status}`).toContain(target.status);
+        }
         const cal = await s.put('/api/v3/executive/calendar', { year: 2026, month: 11, tempat: site, holidays: [] });
         expect(expected, `${user} kalender ${site} → ${cal.status}`).toContain(cal.status);
       }
