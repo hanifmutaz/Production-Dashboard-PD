@@ -1,6 +1,6 @@
 // Port settingsView mockup: 11 section. Data disimpan di server (settings versioned + API master/akses).
 import { useState, type ReactNode } from 'react';
-import { RUNNING_FIELDS, RUNNING_FIELD_LABEL, type LineStatusSettings } from '@v3/shared';
+import { hasAllLocations, RUNNING_FIELDS, RUNNING_FIELD_LABEL, type LineStatusSettings } from '@v3/shared';
 import { AchievementLegend } from '../../lib/achievement';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -502,6 +502,8 @@ function SourcePreview() {
 export function Settings() {
   const { can, me } = useAuth();
   const global = visibleSites(me).length > 1;
+  // Admin pusat (scope lengkap) tetap mengelola registrasi/role di instance subcont, walau data yang tampil hanya 1 lokasi.
+  const central = !!me && hasAllLocations(me.locations);
   const { raw } = useConfig();
   const [selected, setSection] = useState('kpi');
   const sections = SETTINGS_SECTIONS.filter(([id]) => {
@@ -514,14 +516,14 @@ export function Settings() {
   const groups = SETTINGS_GROUPS[section]?.filter(([id]) => {
     if (!global && section === 'master') return id === 'lines';
     if (section !== 'access') return true;
-    if (!global && !['users', 'devices'].includes(id)) return false;
+    if (!global && !central && !['users', 'devices'].includes(id)) return false;
     return can(id === 'devices' ? 'devices.manage' : 'users.manage');
   });
   const [group, setGroup] = useState<Record<string, string>>({});
   const lines = useApi<{ line_code: string; series: string; location: string }[]>(
     can('config.view') ? '/api/v3/lines/all' : can('devices.manage') ? '/api/v3/lines' : null,
   );
-  const pendingRegs = useApi<{ pending: number }>(global && can('users.manage') ? '/api/v3/access/registrations/count' : null);
+  const pendingRegs = useApi<{ pending: number }>((global || central) && can('users.manage') ? '/api/v3/access/registrations/count' : null);
   const pendingCount = pendingRegs.data?.pending ?? 0;
   if (!sections.length) return null;
   const key = groups ? (groups.find(([id]) => id === group[section])?.[0] ?? groups[0]?.[0] ?? section) : section;
