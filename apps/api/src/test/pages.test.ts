@@ -72,6 +72,9 @@ describe('reporting untuk halaman', () => {
     const per = await admin.get('/api/v3/reporting/line-metrics?start=2026-11-23&end=2026-11-24&line=L01&perDay=1');
     expect(per.body.data.rows).toHaveLength(1);
     expect(per.body.data.rows[0].date).toBe('2026-11-24');
+    // Rincian shift (dasar alasan "shift tidak jalan"): report fixture L01 = Shift 1 saja; hanya ada pada perDay.
+    expect(per.body.data.rows[0].shifts).toEqual([{ shift: 1, reports: 1, actual: 900 }]);
+    expect(tot.body.data.rows.find((r: { line: string }) => r.line === 'L01').shifts).toBeUndefined();
   });
 
   it('reports per line membawa loss & kategori', async () => {

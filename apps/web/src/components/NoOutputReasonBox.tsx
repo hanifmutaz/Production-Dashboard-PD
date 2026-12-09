@@ -1,13 +1,15 @@
 // Isi popup "Kenapa tidak jalan?" (Monitoring): alasan manual untuk line yang punya target tetapi tidak ada output
 // pada tanggal terpilih. Dirender di dalam <dialog> di shadow root Monitoring (CSS: pages/monitoring/monitoring.css).
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import { NO_OUTPUT_NOTE_MAX, noOutputReasonError, noOutputReasonLabel, type NoOutputReasonOption } from '@v3/shared';
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { NO_OUTPUT_NOTE_MAX, noOutputReasonError, noOutputReasonLabel, noOutputShiftLabel, type NoOutputReasonOption } from '@v3/shared';
 import { api, ApiError } from '../lib/api';
 import { useApi } from '../lib/useApi';
 
 export interface LineNote {
   readonly line_code: string;
   readonly day: string;
+  /** 0 = seluruh hari; 1..3 = shift itu saja. */
+  readonly shift: number;
   readonly reason: string;
   readonly note: string;
   readonly version: number;
@@ -72,6 +74,8 @@ const fmtAt = (iso: string): string =>
 interface Props {
   readonly line: string;
   readonly day: string;
+  /** 0 (default) = seluruh hari; 1..3 = alasan untuk satu shift yang tidak jalan. */
+  readonly shift?: number;
   readonly dayLabel: string;
   readonly existing: LineNote | null;
   /** Daftar alasan dari Settings (aktif dan nonaktif; yang nonaktif hanya ditampilkan bila sedang terpilih). */
@@ -94,6 +98,7 @@ interface Props {
 export function NoOutputReasonBox({
   line,
   day,
+  shift = 0,
   dayLabel,
   existing,
   reasons,
@@ -104,6 +109,7 @@ export function NoOutputReasonBox({
   onSaved,
   onConflict,
 }: Props) {
+  const uid = useId();
   const [reason, setReason] = useState(existing?.reason ?? '');
   const [note, setNote] = useState(existing?.note ?? '');
   const [busy, setBusy] = useState(false);
@@ -114,7 +120,9 @@ export function NoOutputReasonBox({
 
   // Saran hanya untuk yang boleh mengetik; riwayat bisa dilihat siapa pun yang bisa membuka popup.
   const suggestionData = useApi<NoteSuggestion[]>(canEdit ? '/api/v3/line-notes/suggestions' : null);
-  const history = useApi<LineNoteHistory[]>(`/api/v3/line-notes/history?start=${day}&end=${day}&line=${encodeURIComponent(line)}`);
+  const history = useApi<LineNoteHistory[]>(
+    `/api/v3/line-notes/history?start=${day}&end=${day}&line=${encodeURIComponent(line)}&shift=${shift}`,
+  );
   const suggestions = useMemo(() => matchSuggestions(suggestionData.data ?? [], note), [suggestionData.data, note]);
   const listOpen = focused && !busy && suggestions.length > 0;
 
@@ -164,6 +172,7 @@ export function NoOutputReasonBox({
       api.put('/api/v3/line-notes', {
         line_code: line,
         day,
+        ...(shift ? { shift } : {}),
         reason,
         note: note.trim(),
         ...(existing ? { version: existing.version } : {}),
@@ -172,7 +181,7 @@ export function NoOutputReasonBox({
   const remove = (): Promise<void> =>
     run(async () => {
       try {
-        await api.del(`/api/v3/line-notes?line=${encodeURIComponent(line)}&day=${day}&version=${existing?.version}`);
+        await api.del(`/api/v3/line-notes?line=${encodeURIComponent(line)}&day=${day}&shift=${shift}&version=${existing?.version}`);
       } catch (e) {
         // Catatan sudah diubah/dihapus orang lain: tampilkan isi terbaru sebelum user memutuskan lagi.
         if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
@@ -193,7 +202,7 @@ export function NoOutputReasonBox({
   }, [existing, staleDelete]);
 
   return (
-    <div className="reason-box" id="reason-box">
+    <div className="reason-box" id={shift ? undefined : 'reason-box'} data-shift={shift}>
       {!canEdit ? (
         existing ? (
           <p className="reason-view">
@@ -202,14 +211,21 @@ export function NoOutputReasonBox({
             {existing.updated_by ? <small> · diisi {existing.updated_by}</small> : null}
           </p>
         ) : (
-          <p className="reason-view">Belum ada alasan untuk {dayLabel}.</p>
+          <p className="reason-view">
+            Belum ada alasan untuk {shift ? `${noOutputShiftLabel(shift)} · ` : ''}
+            {dayLabel}.
+          </p>
         )
       ) : (
         <>
           <p>
-            {needed
-              ? `Target ada tetapi tidak ada output pada ${dayLabel}.${pending ? ' Alasan belum diisi.' : ''}`
-              : `Output sudah tercatat pada ${dayLabel}; alasan lama masih tersimpan.`}
+            {shift
+              ? needed
+                ? `${noOutputShiftLabel(shift)} tidak jalan pada ${dayLabel}, sementara shift lain menghasilkan output.${pending ? ' Alasan belum diisi.' : ''}`
+                : `${noOutputShiftLabel(shift)} sudah tercatat jalan pada ${dayLabel}; alasan lama masih tersimpan.`
+              : needed
+                ? `Target ada tetapi tidak ada output pada ${dayLabel}.${pending ? ' Alasan belum diisi.' : ''}`
+                : `Output sudah tercatat pada ${dayLabel}; alasan lama masih tersimpan.`}
           </p>
           <div className="reason-form">
             <fieldset className="reason-options" disabled={busy}>
@@ -221,7 +237,7 @@ export function NoOutputReasonBox({
                     <label key={r.code} className="reason-choice">
                       <input
                         type="radio"
-                        name="no-output-reason"
+                        name={`no-output-reason-${uid}`}
                         value={r.code}
                         checked={reason === r.code}
                         onChange={() => setReason(r.code)}
@@ -231,10 +247,10 @@ export function NoOutputReasonBox({
                   ))}
               </div>
             </fieldset>
-            <label htmlFor="reason-note">Catatan{requiresNote ? ' (wajib)' : ' (opsional)'}</label>
+            <label htmlFor={`reason-note-${uid}`}>Catatan{requiresNote ? ' (wajib)' : ' (opsional)'}</label>
             <div className="reason-suggest-wrap">
               <textarea
-                id="reason-note"
+                id={`reason-note-${uid}`}
                 rows={3}
                 value={note}
                 maxLength={NO_OUTPUT_NOTE_MAX}
@@ -247,19 +263,19 @@ export function NoOutputReasonBox({
                 onBlur={() => setFocused(false)}
                 onKeyDown={onNoteKey}
                 placeholder="Jelaskan kendala dan tindak lanjutnya…"
-                aria-describedby="reason-hint"
+                aria-describedby={`reason-hint-${uid}`}
                 role="combobox"
                 aria-expanded={listOpen}
-                aria-controls="reason-suggest"
+                aria-controls={`reason-suggest-${uid}`}
                 aria-autocomplete="list"
-                aria-activedescendant={listOpen && active >= 0 ? `reason-suggest-${active}` : undefined}
+                aria-activedescendant={listOpen && active >= 0 ? `reason-suggest-${uid}-${active}` : undefined}
               />
               {listOpen ? (
-                <ul className="reason-suggest" id="reason-suggest" role="listbox" aria-label="Saran dari catatan sebelumnya">
+                <ul className="reason-suggest" id={`reason-suggest-${uid}`} role="listbox" aria-label="Saran dari catatan sebelumnya">
                   {suggestions.map((s, i) => (
                     <li
                       key={s.text}
-                      id={`reason-suggest-${i}`}
+                      id={`reason-suggest-${uid}-${i}`}
                       role="option"
                       aria-selected={i === active}
                       data-active={i === active ? '' : undefined}
@@ -276,7 +292,7 @@ export function NoOutputReasonBox({
                 </ul>
               ) : null}
             </div>
-            <p id="reason-hint" className="reason-hint">
+            <p id={`reason-hint-${uid}`} className="reason-hint">
               {invalid ?? 'Alasan siap disimpan.'}{' '}
               <span>
                 {note.length}/{NO_OUTPUT_NOTE_MAX}

@@ -1,43 +1,49 @@
-import { needsNoOutputReason, noOutputReasonLabel, noOutputReasonPending } from '@v3/shared';
+import { noOutputReasonLabel, noOutputShiftLabel } from '@v3/shared';
 import type { MonitoringModel } from '../hooks/useMonitoringData';
 import type { MRow } from '../types';
 
 interface Props {
   readonly row: MRow;
   readonly day: number;
-  readonly model: Pick<MonitoringModel, 'dayInfo' | 'noteOf' | 'reasons'>;
+  readonly model: Pick<MonitoringModel, 'slotsOf' | 'reasons'>;
   readonly canEdit: boolean;
   readonly onOpen: () => void;
 }
 
 /** Ringkasan alasan di panel Investigasi; form lengkapnya ada di popup (NoOutputDialog). */
 export function ReasonStrip({ row, day, model, canEdit, onOpen }: Props) {
-  const info = model.dayInfo(row, day);
-  const note = model.noteOf(row, day);
-  if (!(needsNoOutputReason(info) || note)) return null;
+  const slots = model.slotsOf(row, day);
+  if (!slots.length) return null;
+  const hasNote = slots.some((s) => s.note);
+  const perShift = slots.length > 1 || (slots[0]?.shift ?? 0) > 0;
   return (
     <section
       className="subpanel reason-strip"
       id="reason-strip"
       aria-label="Kenapa tidak jalan?"
-      data-pending={noOutputReasonPending(info, note !== undefined) ? '' : undefined}
+      data-pending={slots.some((s) => s.pending) ? '' : undefined}
     >
       <div>
         <h3>Kenapa tidak jalan?</h3>
-        <p>
-          {note ? (
-            <>
-              <b>{noOutputReasonLabel(note.reason, model.reasons)}</b>
-              {note.note ? ` — ${note.note}` : ''}
-            </>
-          ) : (
-            'Target ada tetapi tidak ada output. Alasan belum diisi.'
-          )}
-        </p>
+        {slots.map((s) => (
+          <p key={s.shift}>
+            {perShift ? <b>{noOutputShiftLabel(s.shift)}: </b> : null}
+            {s.note ? (
+              <>
+                <b>{noOutputReasonLabel(s.note.reason, model.reasons)}</b>
+                {s.note.note ? ` — ${s.note.note}` : ''}
+              </>
+            ) : s.shift > 0 ? (
+              'Shift ini tidak jalan sementara shift lain menghasilkan output. Alasan belum diisi.'
+            ) : (
+              'Target ada tetapi tidak ada output. Alasan belum diisi.'
+            )}
+          </p>
+        ))}
       </div>
-      {note || canEdit ? (
+      {hasNote || canEdit ? (
         <button type="button" className="btn" id="reason-open" onClick={onOpen}>
-          {note ? (canEdit ? 'Ubah alasan' : 'Lihat alasan') : 'Isi alasan'}
+          {slots.every((s) => s.note) ? (canEdit ? 'Ubah alasan' : 'Lihat alasan') : canEdit ? 'Isi alasan' : 'Lihat alasan'}
         </button>
       ) : null}
     </section>

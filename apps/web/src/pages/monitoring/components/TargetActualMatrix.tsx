@@ -33,7 +33,7 @@ interface Props extends MatrixHandlers {
     | 'band'
     | 'dailyOutput'
     | 'dayClass'
-    | 'noteOf'
+    | 'slotsOf'
     | 'pendingOf'
     | 'pendingCount'
   >;

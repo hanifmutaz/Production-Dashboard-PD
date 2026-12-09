@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  idleShifts,
   needsNoOutputReason,
   noOutputReasonError,
   noOutputReasonLabel,
@@ -7,6 +8,7 @@ import {
   resolveNoOutputReasons,
   DEFAULT_NO_OUTPUT_REASONS,
   type NoOutputDay,
+  type PartialShiftDay,
 } from './noOutputReason.js';
 
 const base: NoOutputDay = { isWorkDay: true, day: '2026-12-01', today: '2026-12-03', target: 500, output: null };
@@ -86,5 +88,32 @@ describe('alasan dari Settings', () => {
 
   it('label alasan nonaktif tetap terbaca (catatan lama)', () => {
     expect(noOutputReasonLabel('old', opts)).toBe('Alasan lama');
+  });
+});
+
+describe('idleShifts', () => {
+  const part: PartialShiftDay = { ...base, output: 800, scheme: 2, ran: [1] };
+
+  it('line 2 shift yang hanya Shift 1 jalan → Shift 2 butuh alasan', () => {
+    expect(idleShifts(part)).toEqual([2]);
+    expect(idleShifts({ ...part, ran: [2] })).toEqual([1]);
+  });
+
+  it('line 3 shift: semua shift yang tidak punya laporan', () => {
+    expect(idleShifts({ ...part, scheme: 3, ran: [2] })).toEqual([1, 3]);
+  });
+
+  it('semua shift jalan, rincian tidak diketahui, atau tidak ada output sama sekali → tidak ada', () => {
+    expect(idleShifts({ ...part, ran: [1, 2] })).toEqual([]);
+    expect(idleShifts({ ...part, ran: null })).toEqual([]);
+    expect(idleShifts({ ...part, output: null, ran: [] })).toEqual([]); // alasan seluruh hari
+    expect(idleShifts({ ...part, output: 0, ran: [] })).toEqual([]);
+  });
+
+  it('hari ini, hari libur, tanpa target, atau masa depan → tidak ada', () => {
+    expect(idleShifts({ ...part, day: '2026-12-03' })).toEqual([]);
+    expect(idleShifts({ ...part, isWorkDay: false })).toEqual([]);
+    expect(idleShifts({ ...part, target: 0 })).toEqual([]);
+    expect(idleShifts({ ...part, day: '2026-12-04' })).toEqual([]);
   });
 });

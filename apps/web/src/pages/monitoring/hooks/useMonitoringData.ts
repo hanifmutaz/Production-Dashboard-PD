@@ -1,5 +1,7 @@
 import {
   DEFAULT_SHIFT_CONFIG,
+  idleShifts,
+  needsNoOutputReason,
   noOutputReasonPending,
   resolveNoOutputReasons,
   workProgress,
@@ -17,7 +19,7 @@ import { visibleSites } from '../../../lib/sites';
 import { summarizeRows } from '../../../lib/siteSummary';
 import { useApi } from '../../../lib/useApi';
 import { useServerNow } from '../../../lib/useServerNow';
-import type { InvestigationTab, LineRow, MonitoringPeriod, MRow, Planning } from '../types';
+import type { InvestigationTab, LineRow, MonitoringPeriod, MRow, Planning, ReasonSlot } from '../types';
 import { gapFor, ratio } from '../utils/calculations';
 
 /**
@@ -75,7 +77,8 @@ export function useMonitoringData() {
 
   // Keterangan manual "kenapa tidak jalan" (tabel line_day_notes, DB dashboard) untuk bulan berjalan.
   const notes = useApi<LineNote[]>(today ? `/api/v3/line-notes?start=${month}-01&end=${monthEnd}` : null);
-  const noteMap = new Map((notes.data ?? []).map((n) => [`${n.line_code}|${n.day}`, n]));
+  // Kunci: line|tanggal|shift (shift 0 = seluruh hari).
+  const noteMap = new Map((notes.data ?? []).map((n) => [`${n.line_code}|${n.day}|${n.shift ?? 0}`, n]));
   // Daftar alasan dari Settings → Downtime & Defect → Alasan line tidak jalan (bawaan bila belum disimpan).
   const reasons = resolveNoOutputReasons((raw.get('config.no_output_reasons')?.value as { rows?: unknown } | undefined)?.rows);
 
@@ -160,8 +163,27 @@ export function useMonitoringData() {
     target: dayTarget(r, day),
     output: dailyOutput(r, day),
   });
-  const noteOf = (r: MRow, day: number): LineNote | undefined => noteMap.get(`${r.line}|${dateOf(day)}`);
-  const pendingOf = (r: MRow, day: number): boolean => noOutputReasonPending(dayInfo(r, day), noteOf(r, day) !== undefined);
+  const noteOf = (r: MRow, day: number, shift = 0): LineNote | undefined => noteMap.get(`${r.line}|${dateOf(day)}|${shift}`);
+  // Line 2/3 shift yang hanya sebagian shiftnya menghasilkan output: shift yang tidak punya laporan butuh alasan sendiri.
+  const idleShiftsOf = (r: MRow, day: number): number[] =>
+    idleShifts({ ...dayInfo(r, day), scheme: r.scheme, ran: r.daily.get(day)?.shifts?.map((s) => s.shift) ?? null });
+  /** Semua alasan yang diminta / sudah ada untuk satu sel: seluruh hari (shift 0) lalu tiap shift yang tidak jalan. */
+  const slotsOf = (r: MRow, day: number): ReasonSlot[] => {
+    const info = dayInfo(r, day);
+    const dayNote = noteOf(r, day);
+    const slots: ReasonSlot[] = [];
+    const dayNeeded = needsNoOutputReason(info);
+    if (dayNeeded || dayNote)
+      slots.push({ shift: 0, needed: dayNeeded, pending: noOutputReasonPending(info, dayNote !== undefined), note: dayNote });
+    const idle = idleShiftsOf(r, day);
+    for (let shift = 1; shift <= 3; shift += 1) {
+      const note = noteOf(r, day, shift);
+      const needed = idle.includes(shift);
+      if (needed || note) slots.push({ shift, needed, pending: needed && !note, note });
+    }
+    return slots;
+  };
+  const pendingOf = (r: MRow, day: number): boolean => slotsOf(r, day).some((s) => s.pending);
   const pendingCount = (r: MRow): number => {
     let n = 0;
     for (let day = 1; day <= cutoffDay; day += 1) if (pendingOf(r, day)) n += 1;
@@ -193,6 +215,7 @@ export function useMonitoringData() {
     dayClass,
     dayInfo,
     noteOf,
+    slotsOf,
     pendingOf,
     pendingCount,
     summarize,

@@ -1,4 +1,4 @@
-import { noOutputReasonLabel } from '@v3/shared';
+import { noOutputReasonLabel, noOutputShiftLabel } from '@v3/shared';
 import { achievementLabel } from '../../../lib/achievement';
 import { siteName } from '../../../lib/sites';
 import { isPlanned } from '../../../lib/siteSummary';
@@ -9,7 +9,7 @@ import type { MatrixHandlers } from './TargetActualMatrix';
 
 export type RowModel = Pick<
   MonitoringModel,
-  'kpi' | 'period' | 'reasons' | 'band' | 'dailyOutput' | 'dayClass' | 'noteOf' | 'pendingOf' | 'pendingCount'
+  'kpi' | 'period' | 'reasons' | 'band' | 'dailyOutput' | 'dayClass' | 'slotsOf' | 'pendingCount'
 >;
 
 interface Props extends MatrixHandlers {
@@ -37,7 +37,7 @@ export function MatrixRow({
   onShowTip,
   onHideTip,
 }: Props) {
-  const { kpi, period, reasons, band, dailyOutput, dayClass, noteOf, pendingOf, pendingCount } = model;
+  const { kpi, period, reasons, band, dailyOutput, dayClass, slotsOf, pendingCount } = model;
   const active = r.line === selectedLine;
   const pending = pendingCount(r);
   return (
@@ -52,7 +52,10 @@ export function MatrixRow({
             Tidak ada plan
           </small>
         ) : pending > 0 ? (
-          <small className="line-note pending" data-tip={`${pending} hari ada target tetapi tanpa output dan belum diberi alasan`}>
+          <small
+            className="line-note pending"
+            data-tip={`${pending} hari ada target tetapi tanpa output (atau ada shift yang tidak jalan) dan belum diberi alasan`}
+          >
             Belum diisi · {pending}
           </small>
         ) : null}
@@ -75,11 +78,18 @@ export function MatrixRow({
       {days.map((d, i) => {
         const q = dailyOutput(r, d);
         const chosen = active && d === selectedDay;
-        const cellNote = noteOf(r, d);
-        const cellPending = pendingOf(r, d);
-        const reasonText = cellNote
-          ? `${noOutputReasonLabel(cellNote.reason, reasons)}${cellNote.note ? ` — ${cellNote.note}` : ''}`
-          : undefined;
+        const slots = slotsOf(r, d);
+        const cellPending = slots.some((s) => s.pending);
+        const cellNote = slots.some((s) => s.note);
+        const reasonText = slots
+          .flatMap((s) =>
+            s.note
+              ? [
+                  `${s.shift ? `${noOutputShiftLabel(s.shift)}: ` : ''}${noOutputReasonLabel(s.note.reason, reasons)}${s.note.note ? ` — ${s.note.note}` : ''}`,
+                ]
+              : [],
+          )
+          .join('; ');
         return (
           <td key={d} className={i === 0 ? 'group-divider' : ''}>
             <button
@@ -88,7 +98,7 @@ export function MatrixRow({
               data-line={r.line}
               data-day={d}
               aria-pressed={chosen}
-              aria-label={`${r.line}, ${d} ${period.monthName}, ${q === null ? 'belum ada output tercatat' : `${fmt(q)} pcs`}${cellNote ? `, alasan: ${reasonText}` : cellPending ? ', alasan belum diisi' : ''}`}
+              aria-label={`${r.line}, ${d} ${period.monthName}, ${q === null ? 'belum ada output tercatat' : `${fmt(q)} pcs`}${cellNote ? `, alasan: ${reasonText}` : ''}${cellPending ? ', alasan belum diisi' : ''}`}
               aria-describedby={
                 activeTip?.anchor.dataset.line === r.line && activeTip?.anchor.dataset.day === String(d) ? 'monitoring-cell-tip' : undefined
               }
@@ -99,10 +109,10 @@ export function MatrixRow({
               onClick={() => onPickCell(r, d)}
             >
               {fmt(q)}
-              {cellNote ? (
-                <i className="nd filled" aria-hidden="true" />
-              ) : cellPending ? (
+              {cellPending ? (
                 <i className="nd pending" aria-hidden="true" />
+              ) : cellNote ? (
+                <i className="nd filled" aria-hidden="true" />
               ) : null}
             </button>
           </td>

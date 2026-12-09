@@ -84,3 +84,24 @@ export function needsNoOutputReason(d: NoOutputDay): boolean {
 export function noOutputReasonPending(d: NoOutputDay, hasNote: boolean): boolean {
   return !hasNote && d.day < d.today && needsNoOutputReason(d);
 }
+
+/** Label shift untuk alasan: 0 = seluruh hari. */
+export const noOutputShiftLabel = (shift: number): string => (shift > 0 ? `Shift ${shift}` : 'Seluruh hari');
+
+export interface PartialShiftDay extends NoOutputDay {
+  /** Skema shift line (2 atau 3). */
+  readonly scheme: number;
+  /** Shift yang punya laporan hari itu; null = rincian per shift tidak diketahui. */
+  readonly ran: readonly number[] | null;
+}
+
+/**
+ * Shift yang tidak jalan pada hari yang sebagian shiftnya jalan (mis. line 2 shift, hanya Shift 1 yang membuat PCB).
+ * Kosong bila: bukan hari kerja / belum lewat / tidak ada target / tidak ada output sama sekali (itu urusan alasan seluruh hari)
+ * / rincian per shift tidak diketahui. Hari ini tidak dihitung: shift berikutnya mungkin belum mulai.
+ */
+export function idleShifts(d: PartialShiftDay): number[] {
+  if (!d.isWorkDay || d.day >= d.today || (d.target ?? 0) <= 0 || !d.ran || !((d.output ?? 0) > 0)) return [];
+  const scheme = d.scheme === 3 ? 3 : 2;
+  return Array.from({ length: scheme }, (_, i) => i + 1).filter((s) => !d.ran?.includes(s));
+}

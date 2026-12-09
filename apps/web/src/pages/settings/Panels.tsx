@@ -560,7 +560,6 @@ function MonthTargets({
                 const d = value(id);
                 const off = inactive.has(code);
                 const days = dayCount(d);
-                const open = openDates === code && !off;
                 const rows = [
                   <tr key={code} className={off ? 'line-inactive' : undefined} {...(off ? { 'aria-disabled': true } : {})}>
                     <th scope="row">
@@ -577,7 +576,7 @@ function MonthTargets({
                       {off ? (
                         '—'
                       ) : (
-                        <>
+                        <div className="target-dates-cell">
                           <span>
                             {d.dates.length
                               ? `${days} hari (tgl ${formatDateRanges(d.dates)})`
@@ -589,15 +588,15 @@ function MonthTargets({
                             <button
                               type="button"
                               className="btn"
-                              aria-expanded={open}
+                              aria-haspopup="dialog"
                               aria-label={`Atur tanggal kerja ${code}`}
                               disabled={!ready || busy}
-                              onClick={() => setOpenDates(open ? null : code)}
+                              onClick={() => setOpenDates(code)}
                             >
-                              {open ? 'Tutup' : 'Atur tanggal'}
+                              Atur tanggal
                             </button>
                           )}
-                        </>
+                        </div>
                       )}
                     </td>
                     <td>{!off && d.qty !== '' && days > 0 ? fmt(Number(d.qty) / days) : '—'}</td>
@@ -617,28 +616,25 @@ function MonthTargets({
                     {canEdit && <td>{off ? null : undo(id)}</td>}
                   </tr>,
                 ];
-                if (open) {
-                  rows.push(
-                    <tr key={`${code}-dates`}>
-                      <td colSpan={canEdit ? 7 : 6}>
-                        <WorkDatesPicker
-                          period={period}
-                          lineCode={code}
-                          dates={d.dates}
-                          calendarDates={calendarDates}
-                          disabled={!ready || busy}
-                          onChange={(dates) => edit(id, { dates, legacyDays: null })}
-                        />
-                      </td>
-                    </tr>,
-                  );
-                }
                 return rows;
               })}
             </tbody>
           </table>
         </div>
         {!filteredLines.length && !error ? <p>{ready ? 'Tidak ada line yang cocok.' : 'Memuat target…'}</p> : null}
+        {openDates && lines.has(openDates) && !inactive.has(openDates) && (
+          <WorkDatesPicker
+            key={openDates}
+            period={period}
+            lineCode={openDates}
+            siteLabel={siteName(site)}
+            dates={value('line:' + openDates).dates}
+            calendarDates={calendarDates}
+            disabled={!canEdit || !ready || busy}
+            onChange={(dates) => edit('line:' + openDates, { dates, legacyDays: null })}
+            onClose={() => setOpenDates(null)}
+          />
+        )}
       </section>
     </>
   );

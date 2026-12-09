@@ -64,6 +64,19 @@ export interface MRow {
   readonly daily: ReadonlyMap<number, LineDayMetrics>;
 }
 
+/**
+ * Satu alasan yang diminta/ada untuk satu sel (line × tanggal).
+ * shift 0 = seluruh hari tidak jalan; 1..3 = hanya shift itu yang tidak jalan (shift lain jalan).
+ */
+export interface ReasonSlot {
+  readonly shift: number;
+  /** Masih perlu alasan (kondisi tidak jalan masih berlaku). */
+  readonly needed: boolean;
+  /** Perlu alasan, hari sudah lewat, dan belum diisi. */
+  readonly pending: boolean;
+  readonly note: import('../../components/NoOutputReasonBox').LineNote | undefined;
+}
+
 export type InvestigationTab = 'loss' | 'output';
 export type LossMetric = 'minutes' | 'count';
 

@@ -405,6 +405,7 @@ export class ReportingService {
         line,
         date,
         reports: sum((a) => a.rowCount),
+        ...(date !== null && list[0]?.shifts ? { shifts: list[0].shifts } : {}),
         plan,
         actual,
         basis,

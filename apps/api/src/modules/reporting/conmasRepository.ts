@@ -64,6 +64,8 @@ export interface LineDayAggregate {
   readonly line: string;
   readonly date: string;
   readonly rowCount: number;
+  /** Shift yang punya laporan hari itu; tidak ada = rincian per shift tidak tersedia (mis. snapshot lama). */
+  readonly shifts?: readonly import('@v3/shared').ShiftRun[];
   readonly plan: number;
   readonly actual: number;
   readonly rejectM107: number;
@@ -183,6 +185,8 @@ ORDER BY 1, 2`;
     const two = `LOWER(${shift}) LIKE '%2 shift%'`;
     const three = `LOWER(${shift}) LIKE '%3 shift%'`;
     const validOee = `${oee} >= 0 AND ${oee} <= 100 AND ${jt} > 0`;
+    // Teks shift berbentuk "Shift N (M Shift)"; nomor shift diambil dari awalan itu.
+    const shiftIs = (n: number): string => `LOWER(${shift}) LIKE 'shift ${n}%'`;
     const sql = `SELECT ${c.lineExpr} AS line, ${c.dateText} AS date, COUNT(*) AS row_count,
   SUM(${c.numAgg(C.performance)} * ${c.numAgg(C.jam_efektif)}) AS performance_minutes,
   SUM(${c.numAgg(C.oee)} * ${c.numAgg(C.jam_efektif)}) AS oee_minutes,
@@ -193,6 +197,7 @@ ORDER BY 1, 2`;
   SUM(${c.numAgg(C.change_point)}) AS change_min,
   SUM(${c.numAgg(C.output_plan)}) AS plan,
   SUM(${c.numAgg(C.output_actual)}) AS actual,
+  ${[1, 2, 3].map((n) => `SUM(CASE WHEN ${shiftIs(n)} THEN 1 ELSE 0 END) AS s${n}_rows, SUM(CASE WHEN ${shiftIs(n)} THEN ${c.numAgg(C.output_actual)} ELSE 0 END) AS s${n}_actual`).join(',\n  ')},
   SUM(${c.numAgg(C.reject_m107)}) AS reject_m107,
   SUM(${c.numAgg(C.jam_target)}) AS jam_target,
   SUM(${c.numAgg(C.jam_efektif)}) AS jam_efektif,
@@ -220,6 +225,9 @@ ORDER BY ${c.lineExpr}, ${c.dateText}`;
       line: String(r['line']),
       date: String(r['date']),
       rowCount: toNum0(r['row_count']),
+      shifts: [1, 2, 3]
+        .map((n) => ({ shift: n, reports: toNum0(r[`s${n}_rows`]), actual: toNum0(r[`s${n}_actual`]) }))
+        .filter((x) => x.reports > 0),
       basis: {
         actual: toNum0(r.actual),
         reject: toNum0(r['reject_m107']),

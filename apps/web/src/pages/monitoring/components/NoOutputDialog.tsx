@@ -1,4 +1,4 @@
-import { needsNoOutputReason, noOutputReasonPending } from '@v3/shared';
+import { noOutputShiftLabel } from '@v3/shared';
 import { NoOutputReasonBox } from '../../../components/NoOutputReasonBox';
 import { Icon } from '../../../lib/icons';
 import type { MonitoringModel } from '../hooks/useMonitoringData';
@@ -12,7 +12,7 @@ interface Props {
 
 /** Popup "Kenapa tidak jalan?" untuk satu line pada satu tanggal. */
 export function NoOutputDialog({ dialog, reasons, onReload }: Props) {
-  const { row, info, note } = dialog;
+  const { row, info, slots } = dialog;
   return (
     <dialog className="dialog reason-dialog" id="reason-dialog" aria-labelledby="reason-title" ref={dialog.ref} onClose={dialog.onClosed}>
       {row && info ? (
@@ -26,23 +26,29 @@ export function NoOutputDialog({ dialog, reasons, onReload }: Props) {
             </button>
           </div>
           <div className="dialog-inner">
-            <NoOutputReasonBox
-              key={`${row.line}|${info.day}`}
-              line={row.line}
-              day={info.day}
-              dayLabel={dialog.label}
-              existing={note ?? null}
-              reasons={reasons}
-              canEdit={dialog.canEdit}
-              canDelete={dialog.canDelete}
-              pending={noOutputReasonPending(info, note !== undefined)}
-              needed={needsNoOutputReason(info)}
-              onSaved={() => {
-                onReload();
-                dialog.close();
-              }}
-              onConflict={onReload}
-            />
+            {slots.map((slot) => (
+              <section key={`${row.line}|${info.day}|${slot.shift}`} className="reason-slot" aria-label={noOutputShiftLabel(slot.shift)}>
+                {slots.length > 1 ? <h3 className="reason-slot-title">{noOutputShiftLabel(slot.shift)}</h3> : null}
+                <NoOutputReasonBox
+                  line={row.line}
+                  day={info.day}
+                  shift={slot.shift}
+                  dayLabel={dialog.label}
+                  existing={slot.note ?? null}
+                  reasons={reasons}
+                  canEdit={dialog.canEdit}
+                  canDelete={dialog.canDelete}
+                  pending={slot.pending}
+                  needed={slot.needed}
+                  onSaved={() => {
+                    onReload();
+                    // Beberapa alasan dalam satu popup: tetap terbuka supaya shift lain bisa diisi.
+                    if (slots.length === 1) dialog.close();
+                  }}
+                  onConflict={onReload}
+                />
+              </section>
+            ))}
           </div>
         </>
       ) : null}

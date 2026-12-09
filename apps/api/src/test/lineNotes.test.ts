@@ -218,4 +218,38 @@ describe('keterangan line tidak jalan', () => {
 
     expect((await admin.delete(`${url}?line=L01&day=2026-11-20&version=2`)).status).toBe(200);
   });
+  test('alasan per shift: tersimpan terpisah dari alasan seluruh hari, hapus hanya shift itu', async () => {
+    const { h, spv, admin, viewer } = await setup();
+    await spv.put(url, body({ note: 'Seharian mati' }));
+    const s2 = await spv.put(url, body({ shift: 2, reason: 'no_order', note: 'Tidak ada order malam' }));
+    expect(s2.status).toBe(200);
+    expect(s2.body.data).toMatchObject({ shift: 2, reason: 'no_order', version: 1 });
+
+    // Shift yang sama tidak boleh ditimpa diam-diam; seluruh hari tetap utuh.
+    expect((await spv.put(url, body({ shift: 2 }))).status).toBe(409);
+    const list = await viewer.get(range);
+    expect(list.body.data.map((n: { shift: number; reason: string }) => [n.shift, n.reason])).toEqual([
+      [0, 'maintenance'],
+      [2, 'no_order'],
+    ]);
+
+    const hist = await viewer.get(`${url}/history?start=2026-11-20&end=2026-11-20&line=L01&shift=2`);
+    expect(hist.body.data).toHaveLength(1);
+    expect(hist.body.data[0]).toMatchObject({ shift: 2, action: 'create' });
+
+    const del = await admin.delete(`${url}?line=L01&day=2026-11-20&shift=2&version=1`); // hapus hanya Admin
+    expect(del.status).toBe(200);
+    const after = await viewer.get(range);
+    expect(after.body.data.map((n: { shift: number }) => n.shift)).toEqual([0]);
+    const audit = h.dashboardDb.public.many(`SELECT target FROM audit_log WHERE action = 'lineNote.delete'`);
+    expect(audit).toEqual([{ target: 'L01/2026-11-20/shift2' }]);
+  });
+
+  test('nomor shift di luar skema line ditolak', async () => {
+    const { spv } = await setup();
+    expect((await spv.put(url, body({ shift: 4 }))).status).toBe(400);
+    const lines = await spv.get('/api/v3/lines');
+    const scheme = Number(lines.body.data.find((l: { line_code: string }) => l.line_code === 'L01')?.shift_scheme);
+    if (scheme === 2) expect((await spv.put(url, body({ shift: 3 }))).status).toBe(400);
+  });
 });

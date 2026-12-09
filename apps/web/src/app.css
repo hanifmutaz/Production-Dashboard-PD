@@ -132,5 +132,10 @@ html:has(.department-tv)::-webkit-scrollbar { display: none; }
 /* Settings → Target per line: line nonaktif dan pemilih tanggal kerja */
 .line-inactive { opacity: 0.55; }
 .line-inactive .badge { margin-inline-start: 6px; }
-.work-dates-picker { display: grid; gap: 8px; padding: 6px 0; }
-.work-dates-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.work-dates-body { padding: 12px 16px 14px; }
+.work-dates-total { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
+.work-dates-total span { font-weight: 400; color: var(--dim); }
+.work-dates-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.work-dates-grid > span { text-align: center; color: var(--dim); font-size: 11px; }
+.work-dates-dialog footer { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+.target-dates-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

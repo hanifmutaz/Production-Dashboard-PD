@@ -96,8 +96,20 @@ export interface SummaryTotals {
 }
 
 /** Metrik satu line pada satu tanggal (atau total periode bila date = null). */
+/** Output satu shift pada satu hari: dasar menentukan shift mana yang tidak jalan. */
+export interface ShiftRun {
+  readonly shift: number;
+  readonly reports: number;
+  readonly actual: number;
+}
+
 export interface LineDayMetrics {
   readonly basis?: import('./productionReport.js').ProductionBasis;
+  /**
+   * Shift yang punya laporan pada hari itu (hanya perDay). Tidak ada = rincian per shift tidak tersedia
+   * (mis. sumber snapshot lama), sehingga alasan per shift tidak diminta.
+   */
+  readonly shifts?: readonly ShiftRun[];
   readonly line: string;
   readonly date: string | null;
   readonly reports: number;

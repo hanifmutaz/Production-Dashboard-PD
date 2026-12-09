@@ -852,3 +852,5 @@ td{font-weight:600}
 .loss-events table:has(thead th:nth-child(3):last-child) :is(th,td):nth-child(2){width:65%}
 .loss-events table:has(thead th:nth-child(3):last-child) :is(th,td):last-child{width:18%}
 @container (max-width:480px){.loss-events{--remark-table-min:610px;--remark-pad:9px}.loss-events .loss-issue{min-width:0}}
+.reason-slot+.reason-slot{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.reason-slot-title{margin:0 0 8px;font-size:14px}
