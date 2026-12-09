@@ -82,9 +82,12 @@ interface Active {
 }
 
 /** Ambil elemen ber-tooltip terdekat; `title` bawaan dipindah ke data-tip agar browser tidak menampilkannya. */
-function resolve(target: EventTarget | null): Active | null {
-  if (!(target instanceof Element)) return null;
-  const el = target.closest(TIP_SELECTOR);
+function resolve(target: EventTarget | null, path?: readonly EventTarget[]): Active | null {
+  // Di dalam shadow root (halaman Monitoring) browser meretarget e.target ke elemen host,
+  // jadi elemen asli diambil dari composedPath agar data-tip di dalamnya tetap terbaca.
+  const origin = path?.find((n): n is Element => n instanceof Element) ?? target;
+  if (!(origin instanceof Element)) return null;
+  const el = origin.closest(TIP_SELECTOR);
   if (!el) return null;
   const native = el.getAttribute('title');
   if (native) {
@@ -122,7 +125,7 @@ export function TipLayer() {
     };
     const onOver = (e: PointerEvent): void => {
       if (e.pointerType === 'touch') return;
-      const next = resolve(e.target);
+      const next = resolve(e.target, e.composedPath());
       if (!next) {
         if (current.current) hide();
         return;
@@ -131,9 +134,9 @@ export function TipLayer() {
       show(next, visible.current ? 0 : SHOW_DELAY);
     };
     const onFocus = (e: FocusEvent): void => {
-      const t = e.target;
+      const t = e.composedPath()[0] ?? e.target;
       if (!(t instanceof Element) || !t.matches(':focus-visible')) return;
-      const next = resolve(t);
+      const next = resolve(t, e.composedPath());
       if (next) show(next, 0);
     };
     const onKey = (e: KeyboardEvent): void => {

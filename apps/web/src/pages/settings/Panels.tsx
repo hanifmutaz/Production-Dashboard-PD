@@ -424,6 +424,10 @@ function MonthTargets({
       !(hideInactive && inactive.has(code)),
   );
   const error = master.error || plan.error || calendar.error;
+  // Line aktif tanpa target (belum diisi atau 0) tidak punya plan di Monitoring/Executive; outputnya tetap dihitung di Actual.
+  const noTarget = [...lines].filter(([code]) => !inactive.has(code) && !(Number(saved.get('line:' + code)?.qty) > 0));
+  const zeroTarget = noTarget.filter(([code]) => saved.get('line:' + code)?.qty === '0').length;
+  const activeCount = [...lines].filter(([code]) => !inactive.has(code)).length;
   return (
     <>
       <section className="settings-card settings-list">
@@ -497,6 +501,13 @@ function MonthTargets({
           )}
         </header>
         <Feedback msg={error || message[0]} error={Boolean(error) || message[1]} />
+        {ready && noTarget.length > 0 && (
+          <p className="settings-help" role="note">
+            {noTarget.length} dari {activeCount} line aktif belum punya target bulan ini
+            {zeroTarget ? ` (${zeroTarget} berisi 0, dihitung sama seperti belum ada target)` : ''}. Line tanpa target tidak punya
+            Target/Gap di Monitoring dan Executive, tetapi outputnya tetap dihitung di Actual.
+          </p>
+        )}
         {canEdit && (
           <TargetImport
             year={year ?? 0}

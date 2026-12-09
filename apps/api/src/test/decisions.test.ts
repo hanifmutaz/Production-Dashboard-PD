@@ -184,9 +184,33 @@ describe('OQ-014: Executive s/d kemarin + progres hari ini', () => {
       untilYesterday: { target: 16000, actual: 15000, gap: -1000, pct: 93.8 },
       today: { isWorkingDay: true, target: 1000, actual: 400, pct: 40 },
     });
-    // Perilaku lama tetap tersedia
-    expect(internal.achievement).toMatchObject({ actual: 15400, targetHariIni: 17000 });
+    // Target s/d hari ini = 16 hari penuh + hari ini sebesar progres jam shift (10:00 WIB), sama dengan Monitoring
+    expect(internal.achievement).toMatchObject({ actual: 15400, targetHariIni: 16166.67 });
     const past = await admin.get('/api/v3/executive/month?year=2026&month=10');
     expect(past.body.data.locations[0].split).toBeNull(); // tanpa target Oktober
+  });
+});
+
+describe('Executive memakai logic Monitoring Output', () => {
+  it('tanggal kerja per line, line tanpa target ikut actual, target 0 = belum bertarget', async () => {
+    const { h, admin } = await setup();
+    h.addReports([
+      { ...complete, date: '2026-11-03', actual: 1000 },
+      { ...complete, line: 'L02', date: '2026-11-03', actual: 500 },
+    ]);
+    // L01 hanya jalan 3 hari (tgl 2, 3, 4) → 3.000 ÷ 3 = 1.000/hari, bukan dibagi kalender lokasi.
+    await admin.put('/api/v3/planning/line', {
+      line_code: 'L01',
+      year: 2026,
+      month: 11,
+      target: 3000,
+      work_dates: ['2026-11-02', '2026-11-03', '2026-11-04'],
+    });
+    await admin.put('/api/v3/planning/line', { line_code: 'L02', year: 2026, month: 11, target: 0, work_days: 21 });
+    const internal = (await admin.get('/api/v3/executive/month?year=2026&month=11')).body.data.locations[0];
+    expect(internal.target).toBe(3000);
+    expect(internal.achievement.targetHariIni).toBe(3000); // 3 hari kerja line sudah lewat penuh
+    expect(internal.actual).toBe(1500); // L02 (target 0) tetap ikut actual
+    expect(internal.unplanned).toEqual({ lines: expect.any(Number), actual: 500 });
   });
 });

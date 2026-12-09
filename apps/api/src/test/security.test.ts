@@ -245,7 +245,7 @@ describe('executive', () => {
     await admin.put('/api/v3/planning/line', { line_code: 'S01', year: 2026, month: 11, target: 5000, work_days: 21 });
     const res = await admin.get('/api/v3/executive/month?year=2026&month=11');
     const [internal, sgp] = res.body.data.locations;
-    expect(internal.achievement).toMatchObject({ actual: 15000, targetHariIni: 17000, achievementPct: 71.4 });
+    expect(internal.achievement).toMatchObject({ actual: 15000, targetHariIni: 16166.67, achievementPct: 71.4 });
     expect(sgp).toMatchObject({ status: 'on_hold', achievement: null });
     expect(res.body.data.totalIncludes).toEqual(['internal']);
   });

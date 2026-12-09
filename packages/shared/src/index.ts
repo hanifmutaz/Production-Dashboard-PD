@@ -12,6 +12,7 @@ export * from './series.js';
 export * from './productionReport.js';
 export * from './targetImport.js';
 export * from './workProgress.js';
+export * from './monthPlan.js';
 export * from './noOutputReason.js';
 export * from './cycleTime.js';
 export * from './sales.js';

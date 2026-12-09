@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { RejectItem } from '@v3/shared';
+import type { CycleTimeSlot, RejectItem } from '@v3/shared';
 import type { MonitoringPatch, MonitoringState, MRow, Report, StopEvent } from '../types';
 import { computeLossStats, cycleTimeByShift, filterEventsByShift, fmt, signed, sumOf } from '../utils/calculations';
 import { RejectBreakdown } from './RejectBreakdown';
@@ -21,6 +21,12 @@ const LOSS_KEYS = [
   ['Quality Loss', 'quality_loss'],
   ['Performance Loss', 'performance_loss'],
 ] as const;
+
+/** Satu baris tooltip CT untuk satu produk/slot. */
+const slotLine = (x: CycleTimeSlot): string => {
+  const gap = x.swi && x.actual ? Math.round(((x.actual - x.swi) / x.swi) * 1000) / 10 : null;
+  return `${x.name ?? 'Produk'}: SWI ${fmt(x.swi)} → Actual ${fmt(x.actual)} detik · qty ${fmt(x.qty)}${gap === null ? '' : ` · ${signed(gap)}%`}`;
+};
 
 const duration = (v: number | null, small = false): ReactNode =>
   v === null ? (
@@ -81,15 +87,16 @@ export function LossBreakdown({ row, state, set, selected, events, rejects, dayL
           const n = cell?.n ?? 0;
           const ct = cell?.ct ?? null;
           const empty = !ct || (ct.swi === null && ct.actual === null);
-          const detail = ct
-            ? ct.slots.map((x) => `${x.name ?? 'Produk'}: SWI ${fmt(x.swi)} → Actual ${fmt(x.actual)} detik (qty ${fmt(x.qty)})`).join('\n')
-            : '';
+          // Tooltip: satu baris per produk (SWI → Actual, qty, selisih), supaya CT tiap produk kelihatan walau kartu menampilkan rata-rata.
+          const detail = ct ? ct.slots.map(slotLine).join('\n') : '';
+          const heading = ct && ct.slots.length > 1 ? `Cycle Time per produk (${ct.slots.length} produk, rata-rata berbobot qty)\n` : '';
           return (
             <div
               className="ct-card"
               data-shift={n}
               key={n}
-              data-tip={ct && ct.slots.length > 1 ? `Rata-rata berbobot qty ${ct.slots.length} produk\n${detail}` : detail || undefined}
+              data-tip={detail ? heading + detail : undefined}
+              {...(detail ? { tabIndex: 0 } : {})}
             >
               {ctShifts.length > 1 || n ? `Cycle Time Shift ${n || '—'}` : 'Cycle Time'}
               <strong className="metric-inline">

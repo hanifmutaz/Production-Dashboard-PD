@@ -1,15 +1,16 @@
 // Executive (LOGIC_SPEC §5). Actual internal = output_actual bulanan dari sumber yang sama dengan Master Hub.
 // SGP/Systech = on_hold selama SUBCONT_ENABLED=false: tanpa request keluar dan tanpa angka 0 palsu.
 import {
-  computeAchievement,
+  computeMonthPlan,
+  DEFAULT_SHIFT_CONFIG,
+  type ShiftConfig,
+  type MonthPlanLine,
   daysInMonth,
   defaultHolidays,
   elapsedWorkingDays,
-  elapsedWorkingDaysBefore,
+  round2,
   formatIsoDate,
-  isWorkingDay,
   normalizeHolidays,
-  splitAchievement,
   sumAchievements,
   sumSplitAchievements,
   toWib,
@@ -42,6 +43,8 @@ export interface LocationAchievement {
   readonly actual: number | null;
   /** Actual harian terakhir yang punya data di bulan ini (kolom "Actual Harian" mockup). */
   readonly daily: { readonly date: string; readonly actual: number } | null;
+  /** Line aktif yang belum bertarget bulan ini; outputnya tetap ikut di actual (sama seperti Monitoring). */
+  readonly unplanned: { readonly lines: number; readonly actual: number };
 }
 
 export class ExecutiveService {
@@ -50,7 +53,13 @@ export class ExecutiveService {
   constructor(
     private readonly db: Queryable,
     private readonly reporting: ReportingService,
-    private readonly opts: { subcontEnabled: boolean; cacheSec: number; clock?: () => number },
+    private readonly opts: {
+      subcontEnabled: boolean;
+      cacheSec: number;
+      clock?: () => number;
+      /** Jam shift efektif lokasi (env + Settings → Shift); bawaan = DEFAULT_SHIFT_CONFIG. */
+      shiftOf?: (site: Tempat) => Promise<ShiftConfig>;
+    },
   ) {}
 
   private now(): number {
@@ -97,51 +106,112 @@ export class ExecutiveService {
     return summary.output_actual;
   }
 
+  /** Baris target per line bulan itu (line aktif di lokasi tsb), kunci = line_code. */
+  private async lineTargets(tempat: Tempat, year: number, month: number) {
+    const { rows } = await this.db.query(
+      `SELECT t.line_code, t.target, t.work_days, t.work_dates
+         FROM line_targets t JOIN lines l ON l.line_code = t.line_code
+        WHERE l.location = $1 AND l.active = true AND t.year = $2 AND t.month = $3`,
+      [tempat, year, month],
+    );
+    return new Map(
+      rows.map((r) => {
+        const dates = Array.isArray(r['work_dates']) ? (r['work_dates'] as unknown[]).map(String) : [];
+        return [String(r['line_code']), { target: Number(r['target']), workDays: Number(r['work_days']), dates }] as const;
+      }),
+    );
+  }
+
+  /**
+   * Pencapaian bulan itu per lokasi dengan aturan yang SAMA dengan menu Monitoring Output
+   * (lihat computeMonthPlan): target/hari per line, tanggal kerja per line, progres jam shift hari berjalan,
+   * actual dari semua line aktif.
+   */
   async month(year: number, month: number, scope: readonly string[] = TEMPAT_LIST) {
     const today = toWib(this.now());
     const locations: LocationAchievement[] = [];
+    const todayIso = formatIsoDate(today);
     for (const tempat of TEMPAT_LIST.filter((t) => scope.includes(t))) {
       const ym = year + '-' + pad2(month);
-      const status = await this.reporting.statusOfSite(tempat, ym + '-01', ym + '-' + pad2(daysInMonth(year, month)));
-      const reporting = await this.reporting.forSite(tempat);
+      const monthEnd = `${ym}-${pad2(daysInMonth(year, month))}`;
+      const status = await this.reporting.statusOfSite(tempat, ym + '-01', monthEnd);
       const cal = await this.getCalendar(tempat, year, month);
-      const target = await this.getTarget(tempat, year, month);
       const wd = workingDays(year, month, cal.holidays);
       const ewd = elapsedWorkingDays(year, month, cal.holidays, today);
       let achievement: Achievement | null = null;
       let split: SplitAchievement | null = null;
       let daily: { date: string; actual: number } | null = null;
-      const monthActual = status === 'ok' ? await this.monthlyActual(year, month, tempat) : null;
+      let monthActual: number | null = null;
+      let target: number | null = null;
+      let unplanned = { lines: 0, actual: 0 };
       if (status === 'ok') {
-        const todayIso = formatIsoDate(today);
-        const start = `${year}-${pad2(month)}-01`;
-        const monthEnd = `${year}-${pad2(month)}-${pad2(daysInMonth(year, month))}`;
         const end = monthEnd < todayIso ? monthEnd : todayIso;
-        if (start <= end) {
-          const last = (await reporting.rangeTrend(start, end, { location: tempat })).days.filter((d) => d.hasData).at(-1);
-          if (last) daily = { date: last.date, actual: last.actual };
+        const targets = await this.lineTargets(tempat, year, month);
+        let planLines: MonthPlanLine[] = [];
+        if (`${ym}-01` <= end) {
+          const reporting = await this.reporting.forSite(tempat);
+          const metrics = await reporting.lineMetrics(`${ym}-01`, end, { location: tempat, perDay: true });
+          const outputs = new Map<string, Map<string, number>>();
+          for (const r of metrics.rows) {
+            if (!r.date || r.reports <= 0) continue;
+            const m = outputs.get(r.line) ?? new Map<string, number>();
+            m.set(r.date, (m.get(r.date) ?? 0) + r.actual);
+            outputs.set(r.line, m);
+          }
+          planLines = metrics.lines.map((l) => {
+            const t = targets.get(l.line_code);
+            return {
+              line: l.line_code,
+              scheme: l.shift_scheme,
+              monthly: t ? t.target : null,
+              workDays: t ? t.workDays : null,
+              workDates: t && t.dates.length ? t.dates : null,
+              output: outputs.get(l.line_code) ?? new Map<string, number>(),
+            };
+          });
         }
-      }
-      if (status === 'ok' && target && monthActual !== null) {
-        const actual = monthActual;
-        achievement = computeAchievement({ target: target.target, actual, workingDays: wd, elapsedWorkingDays: ewd });
-        const todayIso = formatIsoDate(today);
-        const todayInMonth = todayIso.startsWith(`${year}-${pad2(month)}-`);
-        const actualToday = todayInMonth ? (await reporting.rangeSummary(todayIso, todayIso, tempat)).output_actual : 0;
-        split = splitAchievement({
-          dailyTarget: achievement.dailyTarget,
-          elapsedWorkingDaysBefore: elapsedWorkingDaysBefore(year, month, cal.holidays, today),
-          actualBeforeToday: actual - actualToday,
-          actualToday,
-          todayInMonth,
-          todayIsWorkingDay: todayInMonth && isWorkingDay(todayIso, year, month, cal.holidays),
-        });
+        const shift = this.opts.shiftOf ? await this.opts.shiftOf(tempat) : DEFAULT_SHIFT_CONFIG;
+        const plan = computeMonthPlan({ year, month, holidays: cal.holidays, lines: planLines, todayWib: today, shift });
+        target = plan.monthlyTarget;
+        monthActual = plan.actual;
+        daily = plan.daily;
+        unplanned = plan.unplanned;
+        // Subcont tanpa data sama sekali dianggap belum tersambung, bukan 0.
+        if (tempat !== 'internal' && plan.actual === null) monthActual = null;
+        if (target !== null && monthActual !== null) {
+          const toDate = round2(plan.planToDate ?? 0);
+          achievement = {
+            target,
+            actual: monthActual,
+            dailyTarget: plan.dailyTarget,
+            targetHariIni: toDate,
+            gap: monthActual - target,
+            gapHariIni: monthActual - toDate,
+            achievementPct: target > 0 ? Math.round((monthActual / target) * 1000) / 10 : 0,
+            achievementHariIniPct: toDate > 0 ? Math.round((monthActual / toDate) * 1000) / 10 : 0,
+          };
+          const before = round2(plan.planBeforeToday);
+          const actualBefore = monthActual - plan.actualToday;
+          const pctOrNull = (a: number, b: number): number | null => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
+          const todayInMonth = todayIso.startsWith(`${ym}-`);
+          split = {
+            untilYesterday: { target: before, actual: actualBefore, gap: actualBefore - before, pct: pctOrNull(actualBefore, before) },
+            today: todayInMonth
+              ? {
+                  isWorkingDay: plan.planToday > 0,
+                  target: round2(plan.planToday),
+                  actual: plan.actualToday,
+                  pct: pctOrNull(plan.actualToday, round2(plan.planToday)),
+                }
+              : null,
+          };
+        }
       }
       locations.push({
         tempat,
         status,
-        target: target?.target ?? null,
-        targetVersion: target?.version ?? null,
+        target,
+        targetVersion: null,
         workingDays: wd,
         elapsedWorkingDays: ewd,
         holidays: cal.holidays,
@@ -150,6 +220,7 @@ export class ExecutiveService {
         split,
         actual: monthActual,
         daily,
+        unplanned,
       });
     }
     const available = locations.flatMap((l) => (l.achievement ? [l.achievement] : []));

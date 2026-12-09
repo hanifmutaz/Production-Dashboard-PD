@@ -129,6 +129,7 @@ export function createApp(deps: AppDeps): Express {
   const executive = new ExecutiveService(deps.dashboard, reporting, {
     subcontEnabled: deps.subcontEnabled,
     cacheSec: deps.executiveCacheSec,
+    shiftOf: async (site) => ({ ...deps.shift, ...(await settingsService.siteShift(site)) }),
     ...(deps.clock ? { clock: deps.clock } : {}),
   });
   const authService = new AuthService(deps.dashboard, deps.auth);

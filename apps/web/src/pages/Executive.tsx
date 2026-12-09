@@ -16,6 +16,7 @@ interface ApiLocation {
   readonly actual: number | null;
   readonly achievement: { readonly targetHariIni: number } | null;
   readonly daily: { readonly date: string; readonly actual: number } | null;
+  readonly unplanned?: { readonly lines: number; readonly actual: number };
 }
 interface ApiMonth {
   readonly locations: readonly ApiLocation[];
@@ -247,6 +248,12 @@ export function Executive() {
   const dailyRow = rows.find((r) => r.key === (multi ? 'internal' : rows[0]?.key));
   const dailyDate =
     dailyRow && dailyRow.dailyActual !== null ? data.locations.find((l) => l.tempat === dailyRow.key)?.daily?.date : undefined;
+  const unplanned = data.locations
+    .filter((l) => l.status === 'ok' && me?.locations.includes(l.tempat))
+    .reduce((a, l) => ({ lines: a.lines + (l.unplanned?.lines ?? 0), actual: a.actual + (l.unplanned?.actual ?? 0) }), {
+      lines: 0,
+      actual: 0,
+    });
   const columns = ['Lokasi', 'Actual Harian', 'Actual Kumulatif', 'Target Bulanan', 'Target Kumulatif', 'Pencapaian Actual'];
   const band = achievementBand(monthlyPct);
 
@@ -353,6 +360,12 @@ export function Executive() {
             Urut berdasarkan pencapaian kumulatif <span aria-hidden="true">·</span> Output dalam pcs <span aria-hidden="true">·</span>{' '}
             <i aria-hidden="true"></i> Garis target 100%
           </p>
+          {unplanned.lines > 0 ? (
+            <p className="exec-table-key">
+              {fmt(unplanned.lines)} line aktif belum punya target bulan ini. Output-nya ({fmt(unplanned.actual)} pcs) tetap dihitung di
+              Actual, tetapi tidak punya Target — sama seperti menu Monitoring Output.
+            </p>
+          ) : null}
           <div className="exec-achievement-key">
             <AchievementLegend />
           </div>
