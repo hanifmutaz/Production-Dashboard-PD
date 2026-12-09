@@ -14,7 +14,7 @@ interface Props {
   readonly row: MRow | null;
   readonly state: Pick<MonitoringState, 'day' | 'tab' | 'shift' | 'lossCategory' | 'lossMetric'>;
   readonly set: MonitoringPatch;
-  readonly model: Pick<MonitoringModel, 'period' | 'band' | 'dailyOutput' | 'dayTarget' | 'isWork'>;
+  readonly model: Pick<MonitoringModel, 'period' | 'band' | 'dailyOutput' | 'dayTarget' | 'isLineWork'>;
   readonly investigation: LineInvestigationData;
   /** Ringkasan "Kenapa tidak jalan?" (ReasonStrip) bila relevan untuk tanggal terpilih. */
   readonly reasonStrip: ReactNode;
@@ -51,7 +51,7 @@ export function LineInvestigation({ row, state, set, model, investigation, reaso
 
   const { month, monthName, cutoffDay } = model.period;
   const day = state.day;
-  const isWork = (d: number): boolean => model.isWork(d, row.site);
+  const isWork = (d: number): boolean => model.isLineWork(row, d);
   const { sorted, selected, shifts } = splitReports(investigation.reports, state.shift);
   const actual = model.dailyOutput(row, day);
   const dayLabel = `${day} ${monthName} ${month.slice(0, 4)}`;

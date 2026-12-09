@@ -1,9 +1,10 @@
 import { ConfirmDialog, Toast } from '../../components/DashboardUI';
 // Panel Settings yang memakai API asli (bukan penyimpanan settings generik).
+import { carryWorkDates, formatDateRanges } from '@v3/shared';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { dayList, lastOfMonth } from '../../lib/dates';
+import { addM, dayList, lastOfMonth } from '../../lib/dates';
 import { fmt } from '../../lib/format';
 import { Icon } from '../../lib/icons';
 import { useConfig } from '../../lib/kpi';
@@ -13,6 +14,7 @@ import { Editor, ListTable, type Lookups } from './Fields';
 import { MENU_OPTIONS, SPEC, type Field } from './spec';
 import { useSaveSetting } from './Settings';
 import { TargetImport } from './TargetImport';
+import { WorkDatesPicker } from './WorkDatesPicker';
 
 /** Salinan objek tanpa satu key (pengganti `delete obj[key]` yang dilarang lint). */
 function omitKey<T>(obj: Readonly<Record<string, T>>, key: string): Record<string, T> {
@@ -226,11 +228,23 @@ export function LinesPanel({ lookups, onChange }: { readonly lookups: Lookups; r
 interface Plan {
   /** Σ target line aktif per lokasi (dihitung server dari line_targets; tidak diinput manual). */
   readonly locations: readonly { location: string; target: number }[];
-  readonly lines: readonly { line_code: string; target: number; work_days: number; note: string; version: number }[];
+  readonly lines: readonly {
+    line_code: string;
+    target: number;
+    work_days: number;
+    /** Tanggal hari kerja line bulan ini; kosong = data lama (hanya jumlah hari). */
+    work_dates?: string[];
+    /** Status aktif line di Master Produksi. */
+    active?: boolean;
+    note: string;
+    version: number;
+  }[];
 }
 
-type MasterLines = ApiState<Pick<LineRec, 'line_code' | 'series' | 'location'>[]>;
-type TargetDraft = { qty: string; days: string; note: string; version?: number };
+type MasterLines = ApiState<Pick<LineRec, 'line_code' | 'series' | 'location' | 'active'>[]>;
+/** dates = tanggal kerja line bulan ini; legacyDays = jumlah hari data lama yang belum punya tanggal. */
+type TargetDraft = { qty: string; dates: string[]; legacyDays: number | null; note: string; version?: number };
+const sameDates = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((d, i) => d === b[i]);
 type PlanningProps = { readonly master: MasterLines };
 
 export function PlanningPanel({ master }: PlanningProps) {
@@ -259,27 +273,46 @@ function MonthTargets({
   const [drafts, setDrafts] = useState<Record<string, TargetDraft>>({});
   const [search, setSearch] = useState('');
   const [missing, setMissing] = useState(false);
+  const [hideInactive, setHideInactive] = useState(false);
+  const [openDates, setOpenDates] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<[string, boolean]>(['', false]);
   const holidays = new Set(calendar.data?.holidays);
-  const workDays = calendar.data ? dayList(`${period}-01`, lastOfMonth(period)).filter((d) => !holidays.has(d)).length : null;
+  // Tanggal kerja menurut kalender lokasi: bawaan untuk line yang belum punya tanggal sendiri.
+  const calendarDates = calendar.data ? dayList(`${period}-01`, lastOfMonth(period)).filter((d) => !holidays.has(d)) : [];
   const saved = new Map<string, TargetDraft>();
   for (const t of plan.data?.lines ?? []) {
-    saved.set('line:' + t.line_code, { qty: String(t.target), days: String(t.work_days), note: t.note, version: t.version });
+    const dates = [...(t.work_dates ?? [])].sort();
+    saved.set('line:' + t.line_code, {
+      qty: String(t.target),
+      dates,
+      legacyDays: dates.length ? null : t.work_days,
+      note: t.note,
+      version: t.version,
+    });
   }
   const locationTotal = new Map((plan.data?.locations ?? []).map((t) => [t.location, t.target]));
+  // Line di lokasi terpilih. Line nonaktif di Master Produksi ikut tampil, tetapi tidak bisa diatur targetnya.
+  const lines = new Map(
+    (master.data ?? []).filter((l) => l.location === site).map((l) => [l.line_code, { series: l.series, active: l.active }]),
+  );
+  // Keep previously planned lines accessible if the master record was removed.
+  const known = new Set((master.data ?? []).map((l) => l.line_code));
+  for (const l of plan.data?.lines ?? []) if (!known.has(l.line_code)) lines.set(l.line_code, { series: '', active: l.active !== false });
+  const inactive = new Set([...lines].filter(([, l]) => !l.active).map(([code]) => code));
   const baseline = (id: string): TargetDraft =>
-    saved.get(id) ?? {
-      qty: '',
-      days: id.startsWith('line:') && workDays !== null ? String(workDays) : '',
-      note: '',
-    };
+    saved.get(id) ?? { qty: '', dates: id.startsWith('line:') ? calendarDates : [], legacyDays: null, note: '' };
   const value = (id: string) => drafts[id] ?? baseline(id);
   const edit = (id: string, changes: Partial<TargetDraft>) => {
     const original = baseline(id);
     const next = { ...value(id), ...changes };
     setDrafts((old) =>
-      next.qty === original.qty && next.days === original.days && next.note === original.note ? omitKey(old, id) : { ...old, [id]: next },
+      next.qty === original.qty &&
+      sameDates(next.dates, original.dates) &&
+      next.legacyDays === original.legacyDays &&
+      next.note === original.note
+        ? omitKey(old, id)
+        : { ...old, [id]: next },
     );
   };
   const pending = Object.entries(drafts);
@@ -292,8 +325,12 @@ function MonthTargets({
         setMessage([`Isi target ${label} dengan angka bulat 0–1.000.000.000 pcs.`, true]);
         return;
       }
-      if (!/^\d+$/.test(d.days) || Number(d.days) < 1 || Number(d.days) > 31) {
-        setMessage([`Isi hari kerja ${label} antara 1 dan 31.`, true]);
+      if (!d.dates.length && !d.legacyDays) {
+        setMessage([`Pilih minimal satu tanggal kerja untuk ${label}.`, true]);
+        return;
+      }
+      if (inactive.has(label)) {
+        setMessage([`Line ${label} nonaktif. Aktifkan dulu di Master Produksi.`, true]);
         return;
       }
       if (d.version !== saved.get(id)?.version) {
@@ -308,7 +345,8 @@ function MonthTargets({
       for (const [id, d] of pending) {
         current = id.slice(id.indexOf(':') + 1);
         const body = { year, month, target: Number(d.qty), version: d.version };
-        await api.put('/api/v3/planning/line', { ...body, line_code: current, work_days: Number(d.days), note: d.note });
+        const days = d.dates.length ? { work_dates: d.dates } : { work_days: d.legacyDays };
+        await api.put('/api/v3/planning/line', { ...body, line_code: current, ...days, note: d.note });
         completed += 1;
         setDrafts((old) => omitKey(old, id));
       }
@@ -332,30 +370,58 @@ function MonthTargets({
         Batal
       </button>
     ) : null;
-  const input = (id: string, label: string, field: 'qty' | 'days') =>
+  const input = (id: string, label: string) =>
     !canEdit ? (
-      value(id)[field] || '—'
+      value(id).qty || '—'
     ) : (
       <input
         type="number"
         aria-label={label}
-        min={field === 'days' ? 1 : 0}
-        max={field === 'days' ? 31 : 1000000000}
-        style={{ width: field === 'days' ? '5rem' : '10rem' }}
-        placeholder={field === 'qty' ? 'Belum ada target' : 'Hari'}
+        min={0}
+        max={1000000000}
+        style={{ width: '10rem' }}
+        placeholder="Belum ada target"
         step="1"
         disabled={!ready || busy}
-        value={value(id)[field]}
-        onChange={(e) => edit(id, { [field]: e.target.value })}
+        value={value(id).qty}
+        onChange={(e) => edit(id, { qty: e.target.value })}
       />
     );
-  const lines = new Map((master.data ?? []).filter((l) => l.location === site).map((l) => [l.line_code, l.series]));
-  // Keep previously planned lines accessible if the master record was removed.
-  const known = new Set((master.data ?? []).map((l) => l.line_code));
-  for (const l of plan.data?.lines ?? []) if (!known.has(l.line_code)) lines.set(l.line_code, '');
+  const dayCount = (d: TargetDraft): number => d.dates.length || d.legacyDays || 0;
+  const copyPrevious = async () => {
+    if (busy || !ready) return;
+    const before = addM(period, -1);
+    setBusy(true);
+    try {
+      const res = await api.get<Plan>(`/api/v3/planning?year=${before.slice(0, 4)}&month=${Number(before.slice(5))}`);
+      const copied: Record<string, TargetDraft> = {};
+      for (const p of res.data?.lines ?? []) {
+        const id = 'line:' + p.line_code;
+        // Hanya line aktif di lokasi ini yang belum punya target bulan ini; yang sudah ada tidak ditimpa.
+        if (!lines.get(p.line_code)?.active || saved.has(id) || drafts[id]) continue;
+        const carried = p.work_dates?.length ? carryWorkDates(p.work_dates, year ?? 0, month ?? 0) : [];
+        copied[id] = { qty: String(p.target), dates: carried.length ? carried : calendarDates, legacyDays: null, note: p.note };
+      }
+      const n = Object.keys(copied).length;
+      if (n) setDrafts((old) => ({ ...old, ...copied }));
+      setMessage([
+        n
+          ? `${n} line disalin dari ${before}. Periksa tanggal dan targetnya, lalu klik Simpan perubahan.`
+          : `Tidak ada line yang bisa disalin dari ${before} (kosong, atau targetnya sudah ada bulan ini).`,
+        !n,
+      ]);
+    } catch (e) {
+      setMessage([errText(e, 'Gagal membaca target bulan lalu.'), true]);
+    } finally {
+      setBusy(false);
+    }
+  };
   const needle = search.trim().toLowerCase();
   const filteredLines = [...lines].filter(
-    ([code, product]) => `${code} ${product}`.toLowerCase().includes(needle) && (!missing || !saved.has('line:' + code)),
+    ([code, { series }]) =>
+      `${code} ${series}`.toLowerCase().includes(needle) &&
+      (!missing || !saved.has('line:' + code)) &&
+      !(hideInactive && inactive.has(code)),
   );
   const error = master.error || plan.error || calendar.error;
   return (
@@ -420,6 +486,11 @@ function MonthTargets({
             </select>
           )}
           {canEdit && (
+            <button type="button" className="btn" disabled={!ready || busy} onClick={() => void copyPrevious()}>
+              Salin dari bulan lalu
+            </button>
+          )}
+          {canEdit && (
             <button type="button" className="btn" disabled={!ready || busy || !pending.length} onClick={() => void save()}>
               {busy ? 'Menyimpan…' : `Simpan perubahan${pending.length ? ` (${pending.length})` : ''}`}
             </button>
@@ -431,16 +502,18 @@ function MonthTargets({
             year={year ?? 0}
             month={month ?? 0}
             site={site}
-            templateLines={[...lines].map(([code, product]) => {
-              const t = saved.get('line:' + code);
-              return {
-                line_code: code,
-                series: product,
-                target: t ? Number(t.qty) : undefined,
-                work_days: t ? Number(t.days) : undefined,
-                note: t?.note || undefined,
-              };
-            })}
+            templateLines={[...lines]
+              .filter(([code]) => !inactive.has(code))
+              .map(([code, { series }]) => {
+                const t = saved.get('line:' + code);
+                return {
+                  line_code: code,
+                  series,
+                  target: t ? Number(t.qty) : undefined,
+                  work_days: t ? dayCount(t) : undefined,
+                  note: t?.note || undefined,
+                };
+              })}
             blocked={
               !ready || busy
                 ? 'Data belum siap dimuat.'
@@ -462,6 +535,11 @@ function MonthTargets({
           <label>
             <input type="checkbox" checked={missing} onChange={(e) => setMissing(e.target.checked)} /> Belum ada target
           </label>
+          {inactive.size > 0 && (
+            <label>
+              <input type="checkbox" checked={hideInactive} onChange={(e) => setHideInactive(e.target.checked)} /> Sembunyikan line nonaktif
+            </label>
+          )}
         </div>
         <div className="settings-table target-line-scroll" style={{ overflow: 'auto', maxHeight: '60vh' }}>
           <table>
@@ -470,25 +548,61 @@ function MonthTargets({
                 <th>Line</th>
                 <th>Series</th>
                 <th>Target bulanan (pcs)</th>
-                <th>Hari kerja</th>
+                <th>Tanggal kerja</th>
                 <th>Target/hari (pcs)</th>
                 <th>Catatan</th>
                 {canEdit && <th>Aksi</th>}
               </tr>
             </thead>
             <tbody>
-              {filteredLines.map(([code, product]) => {
+              {filteredLines.flatMap(([code, { series: product }]) => {
                 const id = 'line:' + code;
                 const d = value(id);
-                return (
-                  <tr key={code}>
-                    <th scope="row">{code}</th>
+                const off = inactive.has(code);
+                const days = dayCount(d);
+                const open = openDates === code && !off;
+                const rows = [
+                  <tr key={code} className={off ? 'line-inactive' : undefined} {...(off ? { 'aria-disabled': true } : {})}>
+                    <th scope="row">
+                      {code}
+                      {off && (
+                        <span className="badge" title="Line dinonaktifkan di Master Produksi. Aktifkan dulu untuk mengatur target.">
+                          Nonaktif
+                        </span>
+                      )}
+                    </th>
                     <td>{product || '—'}</td>
-                    <td>{input(id, `Target bulanan ${code}`, 'qty')}</td>
-                    <td>{input(id, `Hari kerja ${code}`, 'days')}</td>
-                    <td>{d.qty !== '' && Number(d.days) > 0 ? fmt(Number(d.qty) / Number(d.days)) : '—'}</td>
+                    <td>{off ? '—' : input(id, `Target bulanan ${code}`)}</td>
                     <td>
-                      {canEdit ? (
+                      {off ? (
+                        '—'
+                      ) : (
+                        <>
+                          <span>
+                            {d.dates.length
+                              ? `${days} hari (tgl ${formatDateRanges(d.dates)})`
+                              : d.legacyDays
+                                ? `${d.legacyDays} hari (tanggal belum dipilih)`
+                                : '—'}
+                          </span>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              className="btn"
+                              aria-expanded={open}
+                              aria-label={`Atur tanggal kerja ${code}`}
+                              disabled={!ready || busy}
+                              onClick={() => setOpenDates(open ? null : code)}
+                            >
+                              {open ? 'Tutup' : 'Atur tanggal'}
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td>{!off && d.qty !== '' && days > 0 ? fmt(Number(d.qty) / days) : '—'}</td>
+                    <td>
+                      {canEdit && !off ? (
                         <input
                           aria-label={`Catatan ${code}`}
                           maxLength={130}
@@ -497,12 +611,29 @@ function MonthTargets({
                           onChange={(e) => edit(id, { note: e.target.value })}
                         />
                       ) : (
-                        d.note || '—'
+                        (!off && d.note) || '—'
                       )}
                     </td>
-                    {canEdit && <td>{undo(id)}</td>}
-                  </tr>
-                );
+                    {canEdit && <td>{off ? null : undo(id)}</td>}
+                  </tr>,
+                ];
+                if (open) {
+                  rows.push(
+                    <tr key={`${code}-dates`}>
+                      <td colSpan={canEdit ? 7 : 6}>
+                        <WorkDatesPicker
+                          period={period}
+                          lineCode={code}
+                          dates={d.dates}
+                          calendarDates={calendarDates}
+                          disabled={!ready || busy}
+                          onChange={(dates) => edit(id, { dates, legacyDays: null })}
+                        />
+                      </td>
+                    </tr>,
+                  );
+                }
+                return rows;
               })}
             </tbody>
           </table>

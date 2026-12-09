@@ -63,6 +63,7 @@ const MIGRATIONS = [
   '1733000000000_line_day_notes.sql',
   '1733100000000_line_note_history_permissions.sql',
   '1733200000000_sales.sql',
+  '1733300000000_line_target_work_dates.sql',
 ];
 
 export function migrationStatements(): string[] {

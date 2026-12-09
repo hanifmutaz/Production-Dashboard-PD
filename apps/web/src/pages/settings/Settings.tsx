@@ -520,7 +520,7 @@ export function Settings() {
     return can(id === 'devices' ? 'devices.manage' : 'users.manage');
   });
   const [group, setGroup] = useState<Record<string, string>>({});
-  const lines = useApi<{ line_code: string; series: string; location: string }[]>(
+  const lines = useApi<{ line_code: string; series: string; location: string; active: boolean }[]>(
     can('config.view') ? '/api/v3/lines/all' : can('devices.manage') ? '/api/v3/lines' : null,
   );
   const pendingRegs = useApi<{ pending: number }>((global || central) && can('users.manage') ? '/api/v3/access/registrations/count' : null);

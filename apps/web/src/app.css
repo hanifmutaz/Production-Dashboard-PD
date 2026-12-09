@@ -128,3 +128,9 @@ html:has(.department-tv)::-webkit-scrollbar { display: none; }
 .shift-form fieldset:disabled .shift-field input { opacity: 0.65; }
 .shift-form > .btn { justify-self: start; }
 .shift-status { margin: 0; min-height: 1.2em; font-size: 12px; color: var(--dim); }
+
+/* Settings → Target per line: line nonaktif dan pemilih tanggal kerja */
+.line-inactive { opacity: 0.55; }
+.line-inactive .badge { margin-inline-start: 6px; }
+.work-dates-picker { display: grid; gap: 8px; padding: 6px 0; }
+.work-dates-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

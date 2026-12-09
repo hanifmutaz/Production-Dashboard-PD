@@ -9,7 +9,13 @@ export interface LineRow {
 }
 
 export interface Planning {
-  readonly lines: readonly { readonly line_code: string; readonly target: number; readonly work_days: number }[];
+  readonly lines: readonly {
+    readonly line_code: string;
+    readonly target: number;
+    readonly work_days: number;
+    /** Tanggal hari kerja line (YYYY-MM-DD); kosong/tidak ada = ikut kalender lokasi. */
+    readonly work_dates?: readonly string[];
+  }[];
 }
 
 export interface Report {

@@ -24,6 +24,39 @@ export function normalizeHolidays(year: number, month: number, dates: readonly s
   return [...new Set(valid)].sort();
 }
 
+/** Tanggal hari kerja satu line dalam satu bulan: buang yang di luar bulan / tidak valid, unik & terurut. */
+export function normalizeWorkDates(year: number, month: number, dates: readonly string[]): string[] {
+  return normalizeHolidays(year, month, dates);
+}
+
+/**
+ * Salin tanggal hari kerja ke bulan lain berdasarkan nomor harinya (tgl 25 tetap tgl 25).
+ * Tanggal yang tidak ada di bulan tujuan (mis. 31 di bulan 30 hari) dibuang.
+ */
+export function carryWorkDates(dates: readonly string[], toYear: number, toMonth: number): string[] {
+  const last = daysInMonth(toYear, toMonth);
+  const days = new Set<number>();
+  for (const d of dates) {
+    if (parseIsoDate(d) === null) continue;
+    const day = Number(d.slice(8, 10));
+    if (day >= 1 && day <= last) days.add(day);
+  }
+  return [...days].sort((a, b) => a - b).map((day) => isoOf(toYear, toMonth, day));
+}
+
+/** Ringkas daftar tanggal satu bulan menjadi rentang nomor hari, mis. "1–5, 8, 29–31". */
+export function formatDateRanges(dates: readonly string[]): string {
+  const days = [...new Set(dates.filter((d) => parseIsoDate(d) !== null).map((d) => Number(d.slice(8, 10))))].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < days.length;) {
+    let j = i;
+    while (j + 1 < days.length && days[j + 1] === (days[j] ?? 0) + 1) j += 1;
+    parts.push(j > i ? `${days[i]}–${days[j]}` : String(days[i]));
+    i = j + 1;
+  }
+  return parts.join(', ');
+}
+
 export function workingDays(year: number, month: number, holidays: readonly string[]): number {
   return daysInMonth(year, month) - normalizeHolidays(year, month, holidays).length;
 }

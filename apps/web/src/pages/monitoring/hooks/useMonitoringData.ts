@@ -81,23 +81,32 @@ export function useMonitoringData() {
 
   const dateOf = (day: number): string => `${month}-${pad(day)}`;
   const isWork = (day: number, loc: string): boolean => !(calendars[loc] ?? []).includes(dateOf(day));
-  const elapsedWork = (day: number, loc: string): number =>
-    dayList(`${month}-01`, dateOf(day)).filter((d) => !(calendars[loc] ?? []).includes(d)).length;
+  const targetBy = new Map((planning.data?.lines ?? []).map((t) => [t.line_code, t]));
+  // Line yang tanggal kerjanya diatur di Settings → Target per line memakai tanggal itu; selain itu mengikuti kalender lokasi.
+  const lineDates = (line: string): ReadonlySet<string> | null => {
+    const dates = targetBy.get(line)?.work_dates;
+    return dates?.length ? new Set(dates) : null;
+  };
+  const isLineWork = (r: { readonly site: string; readonly line: string }, day: number): boolean => {
+    const own = lineDates(r.line);
+    return own ? own.has(dateOf(day)) : isWork(day, r.site);
+  };
+  const elapsedWork = (day: number, r: { readonly site: string; readonly line: string }): number =>
+    dayList(`${month}-01`, dateOf(day)).filter((d) => isLineWork(r, Number(d.slice(8)))).length;
   // Hari kerja berjalan (pecahan): hari kerja penuh yang sudah lewat + progres jam kerja hari yang sedang berjalan,
   // menurut jam shift lokasi dan skema shift line. Sebelum jam shift termuat → hitung hari kerja utuh seperti semula.
-  const workedDays = (r: { readonly site: string; readonly scheme: number }): number => {
+  const workedDays = (r: { readonly site: string; readonly scheme: number; readonly line: string }): number => {
     const cfg = shiftCfg.data?.[r.site];
-    if (!cfg) return elapsedWork(cutoffDay, r.site);
+    if (!cfg) return elapsedWork(cutoffDay, r);
     const full: ShiftConfig = { ...DEFAULT_SHIFT_CONFIG, ...cfg };
     const scheme = r.scheme === 3 ? 3 : 2;
     let n = 0;
     for (let day = 1; day <= cutoffDay; day += 1) {
-      if (isWork(day, r.site)) n += workProgress(dateOf(day), nowWib, scheme, full);
+      if (isLineWork(r, day)) n += workProgress(dateOf(day), nowWib, scheme, full);
     }
     return n;
   };
 
-  const targetBy = new Map((planning.data?.lines ?? []).map((t) => [t.line_code, t]));
   const data: MRow[] = (lines.data ?? [])
     .filter((l) => sites[l.location] === 'ok')
     .map((l) => {
@@ -106,11 +115,12 @@ export function useMonitoringData() {
       );
       const t = targetBy.get(l.line_code);
       const monthly = t ? Number(t.target) : null; // Number(): tahan terhadap target yang datang sebagai string
-      const days = t ? t.work_days : elapsedWork(nDays, l.location);
+      const days = t ? t.work_days : elapsedWork(nDays, { site: l.location, line: l.line_code });
       const dailyTarget = monthly !== null && days ? monthly / days : null;
       const actualList = [...daily.values()].filter((r) => r.reports > 0);
       const actual = actualList.length ? actualList.reduce((a, r) => a + r.actual, 0) : null;
-      const toDate = dailyTarget !== null ? dailyTarget * workedDays({ site: l.location, scheme: l.shift_scheme }) : null;
+      const toDate =
+        dailyTarget !== null ? dailyTarget * workedDays({ site: l.location, scheme: l.shift_scheme, line: l.line_code }) : null;
       return {
         line: l.line_code,
         site: l.location,
@@ -132,19 +142,19 @@ export function useMonitoringData() {
     return day <= cutoffDay && m && m.reports > 0 ? m.actual : null;
   };
   const dayTarget = (r: MRow, day: number): number | null => {
-    if (!isWork(day, r.site)) return 0;
+    if (!isLineWork(r, day)) return 0;
     if (r.dailyTarget !== null) return r.dailyTarget;
     const p = r.daily.get(day)?.plan;
     return p && p > 0 ? p : null;
   };
   const dayClass = (r: MRow, day: number): string => {
-    if (!isWork(day, r.site)) return 'off';
+    if (!isLineWork(r, day)) return 'off';
     const q = dailyOutput(r, day);
     if (q === null) return 'missing';
     return band(q, dayTarget(r, day));
   };
   const dayInfo = (r: MRow, day: number): NoOutputDay => ({
-    isWorkDay: isWork(day, r.site),
+    isWorkDay: isLineWork(r, day),
     day: dateOf(day),
     today,
     target: dayTarget(r, day),
@@ -176,6 +186,7 @@ export function useMonitoringData() {
     reasons,
     reloadNotes: notes.reload,
     isWork,
+    isLineWork,
     band,
     dailyOutput,
     dayTarget,
