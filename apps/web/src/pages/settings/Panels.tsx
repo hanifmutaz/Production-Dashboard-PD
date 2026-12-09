@@ -703,7 +703,9 @@ export function UsersPanel() {
             if (!rec && pw.length < 10) throw new Error('Password minimal 10 karakter.');
             if (rec && pw && pw.length < 10) throw new Error('Password minimal 10 karakter.');
             const selected = visible.length === 1 ? visible[0] : String(v['site'] ?? '');
-            const locations = selected === 'all' ? [...SITES] : selected ? [selected] : [];
+            // Instance subcont hanya menampilkan 1 lokasi, jadi form tidak boleh menimpa scope akun yang sudah ada.
+            const locations =
+              rec && visible.length === 1 ? locList(rec.locations) : selected === 'all' ? [...SITES] : selected ? [selected] : [];
             if (!locations.length) throw new Error('Pilih cakupan lokasi terlebih dahulu.');
             try {
               if (rec) {
