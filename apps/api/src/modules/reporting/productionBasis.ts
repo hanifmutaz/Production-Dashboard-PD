@@ -11,7 +11,8 @@ export function reportBasis(row: DetailRow): ProductionBasis {
     actual,
     effectiveMin,
     targetMin: n.jam_target ?? 0,
-    reject: (n.reject_p027 ?? 0) + (n.reject_p028 ?? 0) + (n.reject_m107 ?? 0),
+    // OQ-002: reject in-process = M107 saja (P027/P028 bukan reject in-process).
+    reject: n.reject_m107 ?? 0,
     performanceMinutes: (n.performance ?? 0) * effectiveMin,
     oeeMinutes: (n.oee ?? 0) * effectiveMin,
     runMin: (actual * (row.products[0]?.actual ?? 0)) / 60,

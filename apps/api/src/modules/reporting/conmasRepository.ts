@@ -184,7 +184,6 @@ ORDER BY 1, 2`;
     const three = `LOWER(${shift}) LIKE '%3 shift%'`;
     const validOee = `${oee} >= 0 AND ${oee} <= 100 AND ${jt} > 0`;
     const sql = `SELECT ${c.lineExpr} AS line, ${c.dateText} AS date, COUNT(*) AS row_count,
-  SUM(${c.numAgg(C.reject_p027)} + ${c.numAgg(C.reject_p028)} + ${c.numAgg(C.reject_m107)}) AS reject_all,
   SUM(${c.numAgg(C.performance)} * ${c.numAgg(C.jam_efektif)}) AS performance_minutes,
   SUM(${c.numAgg(C.oee)} * ${c.numAgg(C.jam_efektif)}) AS oee_minutes,
   SUM(${c.numAgg(C.output_actual)} * ${slot ? c.numAgg(slot.actual) : '0'}) / 60.0 AS run_min,
@@ -223,7 +222,7 @@ ORDER BY ${c.lineExpr}, ${c.dateText}`;
       rowCount: toNum0(r['row_count']),
       basis: {
         actual: toNum0(r.actual),
-        reject: toNum0(r.reject_all),
+        reject: toNum0(r['reject_m107']),
         targetMin: toNum0(r.jam_target),
         effectiveMin: toNum0(r.jam_efektif),
         performanceMinutes: toNum0(r.performance_minutes),

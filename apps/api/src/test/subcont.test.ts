@@ -25,7 +25,7 @@ test('transisi per tanggal produksi, pengiriman ulang dan koreksi tetap terpisah
   const C = h.rc.COLS;
   const first = h.rc.PRODUCT_SLOTS[0]!;
   h.conmasDb.public.none(`UPDATE fixture_report_dev SET "${first.actual}"=12, "${C.reject_p027}"=2,
-    "${C.reject_p028}"=3, "${C.change_point}"=15, "${C.jam_target}"=100,
+    "${C.reject_p028}"=3, "${C.reject_m107}"=4, "${C.change_point}"=15, "${C.jam_target}"=100,
     "${C.jam_efektif}"=80, "${C.performance}"=75`);
   const gp = await readProductionDay(reader, cols, date),
     sy = await readProductionDay(reader, cols, next);
@@ -59,11 +59,11 @@ test('transisi per tanggal produksi, pengiriman ulang dan koreksi tetap terpisah
   const daily = (site: string, day: string) => user.get('/api/v3/reporting/summary/daily?date=' + day + '&location=' + site);
   expect((await daily('sgp', date)).body).toMatchObject({
     status: 'ok',
-    data: { output_actual: 217, basis: { actual: 217, runMin: 43.4, reject: 5, stopMin: 15, performanceMinutes: 6000 } },
+    data: { output_actual: 217, basis: { actual: 217, runMin: 43.4, reject: 4, stopMin: 15, performanceMinutes: 6000 } },
   });
   expect((await daily('systech', next)).body).toMatchObject({
     status: 'ok',
-    data: { output_actual: 106, basis: { actual: 106, runMin: 21.2, reject: 5, stopMin: 15, performanceMinutes: 6000 } },
+    data: { output_actual: 106, basis: { actual: 106, runMin: 21.2, reject: 4, stopMin: 15, performanceMinutes: 6000 } },
   });
   expect((await daily('systech', date)).body).toMatchObject({ data: null, status: 'unavailable' });
   expect((await user.get('/api/v3/reporting/summary/monthly?year=2026&month=11&location=sgp')).body).toMatchObject({
