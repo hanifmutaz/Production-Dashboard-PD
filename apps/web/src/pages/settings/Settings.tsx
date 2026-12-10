@@ -275,13 +275,12 @@ function LocationSelect({ site, set }: { site: string; set: (s: string) => void 
 }
 interface ShiftGroup {
   readonly title: string;
-  readonly note: string;
+  readonly note?: string;
   readonly fields: ReadonlyArray<readonly [key: string, label: string]>;
 }
 const SHIFT_GROUPS: readonly ShiftGroup[] = [
   {
     title: '2 shift',
-    note: 'Jam dalam format 24 jam (0–23).',
     fields: [
       ['shift2StartHour', 'Mulai pagi'],
       ['shift2EndHourWeekday', 'Selesai pagi (hari kerja)'],
@@ -291,7 +290,6 @@ const SHIFT_GROUPS: readonly ShiftGroup[] = [
   },
   {
     title: '3 shift',
-    note: 'Jam dalam format 24 jam (0–23).',
     fields: [
       ['shift3StartHour', 'Mulai shift 1'],
       ['shift3SecondStartHour', 'Mulai shift 2'],
@@ -300,7 +298,7 @@ const SHIFT_GROUPS: readonly ShiftGroup[] = [
   },
   {
     title: 'Slot jam i-Reporter',
-    note: 'Penyesuaian pemetaan slot jam i-Reporter. Isi 0 bila tidak ada pergeseran.',
+    note: 'Isi 0 bila tidak ada pergeseran.',
     fields: [['hourlySlotOffset', 'Offset slot jam']],
   },
 ];
@@ -313,7 +311,15 @@ function ShiftsPanel() {
   const saved = raw.get('shift.' + site);
   return (
     <section className="settings-card">
-      <LocationSelect site={site} set={set} />
+      <header>
+        <div>
+          <h3>Jam shift</h3>
+          <p>Format 24 jam (0–23)</p>
+        </div>
+        <div className="calendar-controls">
+          <LocationSelect site={site} set={set} />
+        </div>
+      </header>
       {eff.data && (
         <ShiftEditor
           key={site + '-' + (saved?.version ?? 0)}
@@ -352,13 +358,14 @@ function ShiftEditor({ site, initial }: { site: string; initial: Record<string, 
         }
       }}
     >
-      <fieldset disabled={!canEdit || busy}>
-        <legend>Jam shift · {siteName(site)}</legend>
+      <fieldset disabled={!canEdit || busy} aria-label={`Jam shift ${siteName(site)}`}>
         <div className="shift-groups">
           {SHIFT_GROUPS.map((g) => (
             <section className="shift-group" key={g.title} aria-label={g.title}>
-              <h4>{g.title}</h4>
-              <p>{g.note}</p>
+              <div>
+                <h4>{g.title}</h4>
+                {g.note ? <p>{g.note}</p> : null}
+              </div>
               <div className="shift-grid">
                 {g.fields.map(([k, label]) => (
                   <div className="shift-field" key={k}>
@@ -380,17 +387,21 @@ function ShiftEditor({ site, initial }: { site: string; initial: Record<string, 
           ))}
         </div>
       </fieldset>
-      {canEdit && (
-        <button className="btn pri" disabled={busy}>
-          Simpan jam shift
-        </button>
-      )}
-      <p role="status" className="shift-status">
-        {msg}
-      </p>
+      <div className="shift-actions">
+        <p role="status" className="shift-status">
+          {msg}
+        </p>
+        {canEdit && (
+          <button className="btn pri" disabled={busy}>
+            Simpan jam shift
+          </button>
+        )}
+      </div>
     </form>
   );
 }
+const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
+
 function ExceptionsPanel() {
   const { me } = useAuth();
   const [site, setSite] = useState(me?.locations[0] ?? 'internal');
@@ -400,39 +411,49 @@ function ExceptionsPanel() {
   const y = Number(period.slice(0, 4));
   const m = Number(period.slice(5));
   const cal = useApi<{ holidays: string[]; version: number | null }>(`/api/v3/executive/calendar?tempat=${site}&year=${y}&month=${m}`);
-  const rows = (cal.data?.holidays ?? []).map((d) => {
-    const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
-    return {
-      id: d,
-      active: true,
-      title: d,
-      detail: [siteName(site), 'Libur', dow === 0 || dow === 6 ? 'Akhir pekan' : 'Tanggal khusus'],
-    };
-  });
+  const holidays = cal.data?.holidays ?? [];
+  const ready = Boolean(cal.data) && !cal.loading;
+  const workDays = new Date(Date.UTC(y, m, 0)).getUTCDate() - holidays.length;
   return (
-    <>
-      <ListTable
-        label={'Kalender Kerja · ' + siteName(site)}
-        rows={rows}
-        headerExtra={
-          <div className="settings-tabs">
-            <label className="settings-search" style={{ margin: 0 }}>
-              <LocationSelect site={site} set={setSite} />
-              <input
-                type="month"
-                value={period}
-                min="2024-01"
-                max="2099-12"
-                aria-label="Bulan kalender"
-                onChange={(e) => e.target.value && setPeriod(e.target.value)}
-              />
-            </label>
-            <button className="btn pri" type="button" data-work-calendar="all" onClick={() => setOpen(true)}>
-              <Icon name="cal" size={16} /> Buka kalender
-            </button>
-          </div>
-        }
-      />
+    <section className="settings-card settings-list">
+      <header>
+        <div>
+          <h3>Kalender Kerja</h3>
+          <p role="status">{ready ? `${workDays} hari kerja · ${holidays.length} hari libur` : cal.error || 'Memuat…'}</p>
+        </div>
+        <div className="calendar-controls">
+          <LocationSelect site={site} set={setSite} />
+          <input
+            type="month"
+            value={period}
+            min="2024-01"
+            max="2099-12"
+            aria-label="Bulan kalender"
+            onChange={(e) => e.target.value && setPeriod(e.target.value)}
+          />
+          <button className="btn pri" type="button" data-work-calendar="all" onClick={() => setOpen(true)}>
+            <Icon name="cal" size={16} /> Buka kalender
+          </button>
+        </div>
+      </header>
+      {ready && holidays.length ? (
+        <ul className="holiday-list" aria-label="Daftar hari libur">
+          {holidays.map((d) => {
+            const dow = new Date(`${d}T00:00:00Z`).getUTCDay();
+            const weekend = dow === 0 || dow === 6;
+            return (
+              <li key={d} data-type={weekend ? 'weekend' : 'special'}>
+                <b>{Number(d.slice(8))}</b>
+                <span>
+                  {DAYS[dow]}
+                  <small>{weekend ? 'Akhir pekan' : 'Tanggal khusus'}</small>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {ready && !holidays.length ? <p className="settings-help">Tidak ada hari libur di bulan ini.</p> : null}
       {open ? (
         <WorkCalendar
           site={site}
@@ -444,7 +465,7 @@ function ExceptionsPanel() {
           }}
         />
       ) : null}
-    </>
+    </section>
   );
 }
 

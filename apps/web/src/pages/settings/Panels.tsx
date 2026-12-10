@@ -1,3 +1,5 @@
+import { carryWorkDates, formatDateRanges } from '@v3/shared';
+import { Tip } from '../../components/Tip';
 import { ConfirmDialog, Toast } from '../../components/DashboardUI';
 // Panel Settings yang memakai API asli (bukan penyimpanan settings generik).
 import { carryWorkDates, formatDateRanges } from '@v3/shared';
@@ -588,12 +590,17 @@ function MonthTargets({
                         '—'
                       ) : (
                         <div className="target-dates-cell">
-                          <span>
-                            {d.dates.length
-                              ? `${days} hari (tgl ${formatDateRanges(d.dates)})`
-                              : d.legacyDays
-                                ? `${d.legacyDays} hari (tanggal belum dipilih)`
-                                : '—'}
+                          <span
+                            data-tip={
+                              d.dates.length
+                                ? `Tgl ${formatDateRanges(d.dates)}`
+                                : d.legacyDays
+                                  ? 'Tanggal belum dipilih (ikut kalender kerja)'
+                                  : undefined
+                            }
+                            tabIndex={d.dates.length || d.legacyDays ? 0 : undefined}
+                          >
+                            {d.dates.length ? `${days} hari` : d.legacyDays ? `${d.legacyDays} hari` : '—'}
                           </span>
                           {canEdit && (
                             <button

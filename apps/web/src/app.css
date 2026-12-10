@@ -114,20 +114,33 @@ html:has(.department-tv)::-webkit-scrollbar { display: none; }
 .settings-readonly .settings-save { display: none; }
 
 /* ---- Pengaturan: form Jam shift (dikelompokkan, label di atas input, grid responsif) ---- */
-.shift-form { display: grid; gap: 14px; margin-top: 14px; }
+.shift-form { display: grid; gap: 14px; }
 .shift-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.shift-form legend { padding: 0; margin-bottom: 12px; font-size: 15px; font-weight: 700; }
-.shift-groups { display: grid; gap: 14px; }
-.shift-group { min-width: 0; border: 1px solid var(--bd); border-radius: 10px; padding: 12px 14px 14px; background: var(--bg); }
+.shift-groups { display: grid; }
+.shift-group { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 10px 18px; min-width: 0; padding: 14px 0; border-top: 1px solid var(--bd); }
 .shift-group h4 { margin: 0; font-size: 13px; }
-.shift-group > p { margin: 2px 0 12px; font-size: 12px; color: var(--dim); }
-.shift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 11px 12px; }
-.shift-field { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.shift-group p { margin: 2px 0 0; font-size: 12px; color: var(--dim); }
+.shift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 11px 12px; }
+.shift-field { display: grid; align-content: space-between; gap: 4px; min-width: 0; }
 .shift-field label { font-size: 12px; font-weight: 650; color: var(--dim); }
 .shift-field input { width: 100%; min-width: 0; min-height: 40px; }
 .shift-form fieldset:disabled .shift-field input { opacity: 0.65; }
-.shift-form > .btn { justify-self: start; }
-.shift-status { margin: 0; min-height: 1.2em; font-size: 12px; color: var(--dim); }
+.shift-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; border-top: 1px solid var(--bd); padding-top: 12px; }
+.shift-status { margin: 0; font-size: 12px; color: var(--dim); }
+@media (max-width: 640px) { .shift-group { grid-template-columns: minmax(0, 1fr); } }
+
+/* Settings → Shift & Kalender: kontrol di header kartu dan daftar hari libur */
+.settings-card header:has(.calendar-controls) { flex-wrap: wrap; }
+.calendar-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.calendar-controls label { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dim); }
+.calendar-controls :is(select, input, .btn) { min-height: 38px; }
+.calendar-controls .btn { display: inline-flex; align-items: center; gap: 7px; }
+.holiday-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.holiday-list li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 1px solid var(--bd); border-radius: 10px; }
+.holiday-list b { min-width: 2ch; font-size: 20px; text-align: right; font-variant-numeric: tabular-nums; }
+.holiday-list span { font-size: 13px; font-weight: 650; }
+.holiday-list small { display: block; font-size: 11px; font-weight: 450; color: var(--dim); }
+.holiday-list li[data-type='special'] { border-color: var(--acc); background: var(--act); }
 
 /* Settings → Target per line: line nonaktif dan pemilih tanggal kerja */
 .line-inactive { opacity: 0.55; }
@@ -138,4 +151,10 @@ html:has(.department-tv)::-webkit-scrollbar { display: none; }
 .work-dates-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .work-dates-grid > span { text-align: center; color: var(--dim); font-size: 11px; }
 .work-dates-dialog footer { display: flex; justify-content: flex-end; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
-.target-dates-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.target-dates-cell { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.target-dates-cell .ui-tip-trigger { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.target-dates-cell [data-tip] {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}

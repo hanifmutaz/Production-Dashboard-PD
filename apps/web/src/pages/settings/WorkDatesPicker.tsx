@@ -43,7 +43,6 @@ export function WorkDatesPicker({ period, dates, calendarDates, lineCode, siteLa
   const calendarSet = new Set(calendarDates);
   const typeOf = (d: string): DayType => (selected.has(d) ? (calendarSet.has(d) ? 'work' : 'overtime') : 'holiday');
   const toggle = (date: string) => setLocal((old) => (old.includes(date) ? old.filter((d) => d !== date) : [...old, date].sort()));
-  const lastWeek = all.slice(-7);
   const changed = local.length !== dates.length || local.some((d) => !dates.includes(d));
 
   const close = (): void => ref.current?.close();
@@ -105,9 +104,6 @@ export function WorkDatesPicker({ period, dates, calendarDates, lineCode, siteLa
           <footer>
             <button type="button" className="btn" onClick={() => setLocal([...calendarDates])}>
               Ikuti kalender kerja
-            </button>
-            <button type="button" className="btn" onClick={() => setLocal([...lastWeek])}>
-              7 hari terakhir
             </button>
             <button type="button" className="btn" disabled={!local.length} onClick={() => setLocal([])}>
               Kosongkan
