@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/RouteLink';
 import { Skeleton } from '../components/DashboardUI';
 import { useConfig } from '../lib/kpi';
 // Port V.stoptime + stRows mockup → /reporting/summary/range, /line-metrics, /stoptime.
@@ -134,9 +135,9 @@ export function Stoptime({ site }: { readonly site: string }) {
                   <tr key={i}>
                     <td>{fd(e.date)}</td>
                     <td>
-                      <a href={`#line-${e.line.toLowerCase()}`} style={{ color: 'var(--acc)' }}>
+                      <RouteLink to={`line-${e.line.toLowerCase()}`} style={{ color: 'var(--acc)' }}>
                         {e.line}
-                      </a>
+                      </RouteLink>
                     </td>
                     <td>{e.kategori ?? '—'}</td>
                     <td style={{ textAlign: 'left' }}>{e.masalah ?? '—'}</td>

@@ -629,6 +629,12 @@ export function Settings() {
                   ? 'Konfigurasi produksi · Hanya lihat'
                   : 'Administrasi sesuai hak akses role.'}
             </span>
+            {!central && me?.locations[0] ? (
+              <p className="settings-help">
+                Akun ini hanya untuk lokasi {siteName(me.locations[0])}. Pengaturan yang berlaku untuk semua lokasi (misalnya identitas,
+                KPI, role, audit, dan sinkronisasi) hanya tampil untuk akun dengan cakupan semua lokasi.
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="settings-layout">

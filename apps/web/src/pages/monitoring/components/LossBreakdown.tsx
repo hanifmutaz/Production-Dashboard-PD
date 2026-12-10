@@ -1,3 +1,4 @@
+import { RouteLink } from '../../../components/RouteLink';
 import type { ReactNode } from 'react';
 import type { CycleTimeSlot, RejectItem } from '@v3/shared';
 import type { MonitoringPatch, MonitoringState, MRow, Report, StopEvent } from '../types';
@@ -14,6 +15,8 @@ interface Props {
   readonly rejects: readonly RejectItem[];
   readonly dayLabel: string;
   readonly loading: boolean;
+  /** Laporan shift tidak bisa dibaca (tanpa izin / gagal dimuat); beda dengan memang kosong. */
+  readonly blocked: boolean;
 }
 
 const LOSS_KEYS = [
@@ -40,7 +43,7 @@ const duration = (v: number | null, small = false): ReactNode =>
   );
 
 /** Tab "Breakdown & Penyebab": loss, cycle time per shift, kategori penyebab, rincian remark, dan reject. */
-export function LossBreakdown({ row, state, set, selected, events, rejects, dayLabel, loading }: Props) {
+export function LossBreakdown({ row, state, set, selected, events, rejects, dayLabel, loading, blocked }: Props) {
   const evs = filterEventsByShift(events, state.shift);
   const stats = computeLossStats(selected, evs, state.lossMetric);
   const { leaders, topCount, metric, max, total, ranked, sumMinutes, countTotal } = stats;
@@ -54,9 +57,9 @@ export function LossBreakdown({ row, state, set, selected, events, rejects, dayL
         <h3>Breakdown &amp; Penyebab</h3>
         <div className="detail-actions">
           <span className="badge">{state.shift ? `Shift ${state.shift}` : 'Semua shift'}</span>
-          <a className="btn" href={`#stoptime-${row.site}`}>
+          <RouteLink className="btn" to={`stoptime-${row.site}`} hideWhenBlocked>
             Lihat Stoptime
-          </a>
+          </RouteLink>
         </div>
       </div>
       <div className="loss-summary">
@@ -241,7 +244,13 @@ export function LossBreakdown({ row, state, set, selected, events, rejects, dayL
               </table>
             </div>
           ) : (
-            <p>{selected.length ? 'Tidak ada durasi tercatat untuk pilihan ini.' : 'Belum ada laporan shift pada tanggal ini.'}</p>
+            <p>
+              {blocked
+                ? 'Laporan shift tidak tersedia.'
+                : selected.length
+                  ? 'Tidak ada durasi tercatat untuk pilihan ini.'
+                  : 'Belum ada laporan shift pada tanggal ini.'}
+            </p>
           )}
         </div>
       </div>

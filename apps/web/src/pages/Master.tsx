@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/RouteLink';
 import { KpiLabel, Skeleton, EmptyState, displayOneDecimal } from '../components/DashboardUI';
 import { productionKpi } from '@v3/shared';
 // Port masterView/masterTrend/masterLineTable mockup → data API (summary, trend, line-metrics).
@@ -43,7 +44,7 @@ function Stat({
   readonly value: ReactNode;
   readonly unit?: string;
   readonly tone?: string;
-  readonly href?: string;
+  readonly href?: string | undefined;
 }) {
   const inner = (
     <>
@@ -198,9 +199,9 @@ function LineTable({
               list.map((x) => (
                 <tr key={x.line}>
                   <td>
-                    <a href={`#line-${x.line.toLowerCase()}`} style={{ color: 'var(--acc)' }}>
+                    <RouteLink to={`line-${x.line.toLowerCase()}`} style={{ color: 'var(--acc)' }}>
                       {x.line}
-                    </a>
+                    </RouteLink>
                   </td>
                   <td>{x.run ? <Chp t="Running" tone="ok" /> : <Chp t="Tidak Running" tone="bad" />}</td>
                   <td>{fmt(x.plan)}</td>
@@ -244,7 +245,7 @@ export function useSiteCounts(today: string): Record<string, SiteCount | null> {
 }
 
 export function Master({ site }: { readonly site: string }) {
-  const { me } = useAuth();
+  const { me, allowed } = useAuth();
   const { kpi } = useConfig();
   const band = useBand();
   const today = me?.today ?? '';
@@ -280,13 +281,14 @@ export function Master({ site }: { readonly site: string }) {
   const d = daySum.data;
   const dayPct = d ? pctOf(d.output_actual, d.output_plan) : null;
   const monthLabel = `${MON[Number(month.slice(5)) - 1] ?? ''} ${month.slice(0, 4)}`;
-  const stopHref = `#stoptime-${site}`;
+  const stopRoute = `stoptime-${site}`;
+  const stopHref = allowed(stopRoute) ? `#${stopRoute}` : undefined;
   const rows = metrics.data?.rows ?? [];
   const statusMap = new Map((current.data?.lines ?? []).map((l) => [l.line, l.status === 'running']));
   const link = (code: string): ReactNode => (
-    <a className="pickline" href={`#line-${code.toLowerCase()}`}>
+    <RouteLink className="pickline" to={`line-${code.toLowerCase()}`}>
       {code}
-    </a>
+    </RouteLink>
   );
   const empty = (n: number): ReactNode[][] => [
     [<span style={{ color: 'var(--dim)' }}>Belum ada data</span>, ...Array<string>(n - 1).fill('—')],
@@ -318,10 +320,10 @@ export function Master({ site }: { readonly site: string }) {
     <section className="card">
       <div className="master-loss-head">
         <h2>{title}</h2>
-        <a className="btn" href={stopHref} aria-label={`Detail ${title} untuk ${siteName(site)}`}>
+        <RouteLink className="btn" to={stopRoute} hideWhenBlocked aria-label={`Detail ${title} untuk ${siteName(site)}`}>
           <Icon name="clock" size={14} />
           Detail
-        </a>
+        </RouteLink>
       </div>
       <M4 values={values} />
     </section>
@@ -344,10 +346,10 @@ export function Master({ site }: { readonly site: string }) {
     <div className="page">
       <div className="master-board">
         <PageLead note="Data i-Reporter">
-          <a className="btn" href={`#monitoring-output-${site}`}>
+          <RouteLink className="btn" to={`monitoring-output-${site}`} hideWhenBlocked>
             <Icon name="table" size={16} />
             Monitoring Output
-          </a>
+          </RouteLink>
         </PageLead>
         <LocTabs current={site} prefix="master-" counts={counts} />
         {(monthSum.loading || metrics.loading) && !monthSum.data ? <Skeleton rows={4} label="Memuat metrik produksi…" /> : null}

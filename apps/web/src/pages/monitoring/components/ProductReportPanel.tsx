@@ -10,10 +10,12 @@ interface Props {
   readonly dayLabel: string;
   /** Output line pada tanggal terpilih menurut matriks. */
   readonly actual: number | null;
+  /** Laporan shift tidak bisa dibaca (tanpa izin / gagal dimuat); beda dengan memang kosong. */
+  readonly blocked: boolean;
 }
 
 /** Tab "Output & Shift": produk, CL/MO, dan qty slot per laporan shift. */
-export function ProductReportPanel({ sorted, selected, shift, dayLabel, actual }: Props) {
+export function ProductReportPanel({ sorted, selected, shift, dayLabel, actual, blocked }: Props) {
   const totalShift = sumOf(sorted, (r) => r.actual);
   const difference = totalShift !== null && actual !== null && Math.abs(totalShift - actual) > 0.001;
   return (
@@ -65,7 +67,7 @@ export function ProductReportPanel({ sorted, selected, shift, dayLabel, actual }
           <p>Actual ditampilkan sekali per laporan shift. QTY slot adalah nilai masing-masing slot produk di laporan.</p>
         </>
       ) : (
-        <p>Tidak ada detail produk untuk tanggal ini.</p>
+        <p>{blocked ? 'Laporan shift tidak tersedia.' : 'Tidak ada detail produk untuk tanggal ini.'}</p>
       )}
       {difference ? (
         <div className="notice">

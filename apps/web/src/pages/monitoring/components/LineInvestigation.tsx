@@ -102,6 +102,7 @@ export function LineInvestigation({ row, state, set, model, investigation, reaso
           cutoffDay={cutoffDay}
           actual={actual}
           loading={investigation.loading}
+          blocked={Boolean(investigation.notice)}
           set={set}
           band={model.band}
         />
@@ -115,9 +116,17 @@ export function LineInvestigation({ row, state, set, model, investigation, reaso
             rejects={investigation.rejects}
             dayLabel={dayLabel}
             loading={investigation.loading}
+            blocked={Boolean(investigation.notice)}
           />
         ) : (
-          <ProductReportPanel sorted={sorted} selected={selected} shift={state.shift} dayLabel={dayLabel} actual={actual} />
+          <ProductReportPanel
+            sorted={sorted}
+            selected={selected}
+            shift={state.shift}
+            dayLabel={dayLabel}
+            actual={actual}
+            blocked={Boolean(investigation.notice)}
+          />
         )}
       </div>
     </section>

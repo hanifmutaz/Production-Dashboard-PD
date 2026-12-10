@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/RouteLink';
 import { Skeleton } from '../components/DashboardUI';
 import { combineProduction, productionKpi } from '@v3/shared';
 // Port V.hub + hubDaily/hubMonthly/hubK/hubT/hubLocationCharts mockup → data API.
@@ -89,9 +90,9 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
           const cells: ReactNode[] = [
             <>
               <span className="dot" style={{ background: SITE_INFO[site as 'internal'].color }}></span>
-              <a className="hub-location" href={`#master-${site}`}>
+              <RouteLink className="hub-location" to={`master-${site}`}>
                 {siteName(site)}
-              </a>
+              </RouteLink>
             </>,
             ok ? <Chp t="Terhubung" tone="ok" /> : status === 'on_hold' ? 'On Hold' : 'Menunggu sinkronisasi',
           ];

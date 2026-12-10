@@ -10,12 +10,14 @@ interface Props {
   readonly cutoffDay: number;
   readonly actual: number | null;
   readonly loading: boolean;
+  /** Laporan shift tidak bisa dibaca (tanpa izin / gagal dimuat); beda dengan memang kosong. */
+  readonly blocked: boolean;
   readonly set: MonitoringPatch;
   readonly band: (a: number | null, t: number | null) => string;
 }
 
 /** Kartu output per shift; klik kartu untuk memfilter detail ke shift itu. */
-export function ShiftOutputChart({ sorted, shifts, shift, day, cutoffDay, actual, loading, set, band }: Props) {
+export function ShiftOutputChart({ sorted, shifts, shift, day, cutoffDay, actual, loading, blocked, set, band }: Props) {
   return (
     <section className="subpanel">
       <div className="subhead">
@@ -57,7 +59,15 @@ export function ShiftOutputChart({ sorted, shifts, shift, day, cutoffDay, actual
           </p>
         </>
       ) : (
-        <p>{loading ? 'Memuat…' : day > cutoffDay ? 'Tanggal ini melewati batas data.' : 'Belum ada laporan shift di tanggal ini.'}</p>
+        <p>
+          {blocked
+            ? 'Laporan shift tidak tersedia.'
+            : loading
+              ? 'Memuat…'
+              : day > cutoffDay
+                ? 'Tanggal ini melewati batas data.'
+                : 'Belum ada laporan shift di tanggal ini.'}
+        </p>
       )}
     </section>
   );

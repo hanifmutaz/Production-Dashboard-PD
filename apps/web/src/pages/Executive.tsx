@@ -1,3 +1,4 @@
+import { RouteLink } from '../components/RouteLink';
 import { Skeleton } from '../components/DashboardUI';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../lib/api';
@@ -300,7 +301,7 @@ export function Executive() {
               <div className="exec-attention">
                 <span>Gap kumulatif terbesar</span>
                 <p>
-                  <a href={`#master-${biggest.key}`}>{biggest.name}</a> <Gap v={biggest.runningGap} /> <small>pcs</small>
+                  <RouteLink to={`master-${biggest.key}`}>{biggest.name}</RouteLink> <Gap v={biggest.runningGap} /> <small>pcs</small>
                 </p>
               </div>
             ) : null}
@@ -323,10 +324,10 @@ export function Executive() {
                     <tr className="exec-location-row" role="row" key={row.key}>
                       <th scope="row" role="rowheader">
                         <div className="exec-location-heading">
-                          <a className="exec-location-name" href={`#master-${row.key}`}>
+                          <RouteLink className="exec-location-name" to={`master-${row.key}`}>
                             <i aria-hidden="true" style={{ ['--exec-site' as string]: row.color }}></i>
                             {row.name}
-                          </a>
+                          </RouteLink>
                           <small className="exec-workdays">
                             {onHold ? (row.status === 'unavailable' ? 'Menunggu sinkronisasi' : 'On Hold') : `${row.days} hari kerja/bulan`}
                           </small>
