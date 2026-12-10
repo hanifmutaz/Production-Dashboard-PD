@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { eachDate, SALES_IMPORT_MAX_PRICE, SALES_IMPORT_MAX_RATE, SALES_IMPORT_MAX_ROWS } from '@v3/shared';
 import { z } from 'zod';
-import { canSeeLocation, principalOf, requireCentralScope, requirePermission } from '../../http/auth.js';
+import { canSeeLocation, principalOf, requireCentralScope, requireMenu, requirePermission } from '../../http/auth.js';
 import { AppError, forbidden, parseInput } from '../../http/errors.js';
 import { isoDate, tempat, versionField, year } from '../../http/schemas.js';
 import { isUniqueViolation, saveVersioned } from '../../db/optimistic.js';
@@ -100,7 +100,7 @@ export function salesRoutes(svc: SalesService, repo: SalesRepository, pool: DbPo
   const scope: RequestHandler = (req, _res, next) => {
     visibleLocations(principalOf(req).locations).then((visible) => next(visible.length ? undefined : forbidden()), next);
   };
-  r.use(requirePermission('sales.view'), scope);
+  r.use(requirePermission('sales.view'), requireMenu('sales'), scope);
 
   const edit = [requirePermission('sales.edit'), requireCentralScope];
 

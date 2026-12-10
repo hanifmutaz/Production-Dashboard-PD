@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import { NO_OUTPUT_NOTE_MAX, noOutputReasonError } from '@v3/shared';
 import { z } from 'zod';
-import { canSeeLocation, requirePermission } from '../../http/auth.js';
+import { canSeeLocation, requireMenu, requirePermission } from '../../http/auth.js';
 import { badRequest, conflict, forbidden, notFound, parseInput } from '../../http/errors.js';
 import { isoDate, lineCode, rangeQuery, versionField } from '../../http/schemas.js';
 import { withTransaction, type DbPool } from '../../db/pool.js';
@@ -48,6 +48,7 @@ const SUGGESTION_LIMIT = 200;
 
 export function lineNotesRoutes(pool: DbPool, clock: () => number): Router {
   const r = Router();
+  r.use(requireMenu('monitoring-output'));
   const todayWib = (): string => new Date(clock() + WIB_OFFSET_MS).toISOString().slice(0, 10);
 
   r.get('/', requirePermission('dashboard.view'), async (req, res, next) => {

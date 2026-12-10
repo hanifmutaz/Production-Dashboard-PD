@@ -69,6 +69,20 @@ export function requirePermission(permission: Permission, ...alternatives: Permi
   };
 }
 
+/**
+ * Pembatasan menu di server: role dengan daftar menu hanya boleh memanggil data milik menu tersebut.
+ * Daftar kosong = semua menu. Endpoint yang dipakai beberapa halaman menyebut semua menu pemakainya.
+ * Pasang setelah requirePermission (izin tetap dicek).
+ */
+export function requireMenu(...menus: readonly string[]): RequestHandler {
+  return (req, _res, next) => {
+    const p = req.principal;
+    if (!p) return next(unauthorized());
+    if (p.menus?.length && !p.menus.some((m) => menus.includes(m))) return next(forbidden('Menu ini tidak termasuk role akun Anda'));
+    next();
+  };
+}
+
 /** Cakupan lokasi: kosong selalu ditolak. */
 export function canSeeLocation(locations: readonly string[], location: string): boolean {
   return locations.includes(location);

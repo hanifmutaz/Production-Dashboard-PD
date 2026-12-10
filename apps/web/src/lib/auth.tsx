@@ -40,7 +40,10 @@ export function allowedRoute(me: Me | null, r: string): boolean {
   if (r === 'sales') return me.permissions.includes('sales.view') && (!me.menus.length || me.menus.includes('sales'));
   if (r !== 'settings' && !me.permissions.includes('dashboard.view')) return false;
   if (!me.menus.length) return true;
-  return me.menus.some((m) => r === m || (['master', 'stoptime', 'monitoring-output', 'line'].includes(m) && r.startsWith(`${m}-`)));
+  // Pilih Line dan Line Monitoring satu alur (daftar line → detail): izin salah satunya membuka keduanya.
+  const lineFlow = me.menus.includes('line') || me.menus.includes('lines');
+  if (lineFlow && (r === 'lines' || r.startsWith('line-'))) return true;
+  return me.menus.some((m) => r === m || (['master', 'stoptime', 'monitoring-output'].includes(m) && r.startsWith(`${m}-`)));
 }
 
 interface AuthState {

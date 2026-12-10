@@ -2,7 +2,7 @@
 import { Router } from 'express';
 import { normalizeWorkDates, workingDays, TARGET_IMPORT_MAX_ROWS } from '@v3/shared';
 import { z } from 'zod';
-import { canSeeLocation, requirePermission } from '../../http/auth.js';
+import { canSeeLocation, requireMenu, requirePermission } from '../../http/auth.js';
 import { badRequest, forbidden, notFound, parseInput } from '../../http/errors.js';
 import { lineCode, month, versionField, year } from '../../http/schemas.js';
 import { withTransaction, type DbPool } from '../../db/pool.js';
@@ -43,7 +43,7 @@ interface ImportItem {
 export function planningRoutes(pool: DbPool, calendar: CalendarLookup): Router {
   const r = Router();
 
-  r.get('/', requirePermission('dashboard.view', 'config.view'), async (req, res, next) => {
+  r.get('/', requirePermission('dashboard.view', 'config.view'), requireMenu('monitoring-output', 'settings'), async (req, res, next) => {
     try {
       const q = parseInput(z.object({ year, month }), req.query);
       const locations = await pool.query(

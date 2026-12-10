@@ -1,7 +1,7 @@
 import { EXPORT_DATASET_KEYS, EXPORT_DATASETS, eachDate, type ExportDatasetKey } from '@v3/shared';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { canSeeLocation, principalOf, requirePermission } from '../../http/auth.js';
+import { canSeeLocation, principalOf, requireMenu, requirePermission } from '../../http/auth.js';
 import { conflict, forbidden, notFound, parseInput } from '../../http/errors.js';
 import { isoDate, tempat } from '../../http/schemas.js';
 import { withTransaction, type DbPool } from '../../db/pool.js';
@@ -88,6 +88,7 @@ export function exportRoutes(
 ): Router {
   const r = Router();
   const can = requirePermission('export.run');
+  r.use(requireMenu('export'));
 
   /** Pratinjau: baris pertama (maks 40) + total baris. Tidak dicatat di audit. */
   r.post('/preview', can, async (req, res, next) => {

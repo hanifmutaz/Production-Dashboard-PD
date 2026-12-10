@@ -1,6 +1,7 @@
 // Port <production-monitoring> mockup (web component + shadow DOM + template CSS) → data API.
 // CSS template dimuat HANYA di shadow root, sama seperti mockup.
 // Halaman ini hanya merangkai: data & state ada di hooks/, tampilan di components/, rumus murni di utils/.
+import { useAuth } from '../../lib/auth';
 import { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../../lib/icons';
@@ -24,6 +25,7 @@ import { filterAndSortRows, totalMonthlyTarget } from './utils/calculations';
 const Host = 'production-monitoring' as unknown as 'div';
 
 export function Monitoring({ site }: { readonly site: string }) {
+  const { can } = useAuth();
   const [hostRef, shadow] = useShadowRoot();
   const model = useMonitoringData();
   const { period, data, visible, multi, kpi, sites } = model;
@@ -72,18 +74,20 @@ export function Monitoring({ site }: { readonly site: string }) {
           </div>
           <div className="actions">
             <span className="snapshot">Data i-Reporter</span>
-            <button
-              type="button"
-              className="btn primary"
-              id="meeting"
-              aria-pressed={state.meeting}
-              onClick={() => set({ meeting: !state.meeting })}
-            >
-              <span>
-                <Icon name="screen" size={16} />
-              </span>
-              <span>{state.meeting ? 'Keluar Mode Meeting' : 'Mode Meeting'}</span>
-            </button>
+            {can('meeting.use') && (
+              <button
+                type="button"
+                className="btn primary"
+                id="meeting"
+                aria-pressed={state.meeting}
+                onClick={() => set({ meeting: !state.meeting })}
+              >
+                <span>
+                  <Icon name="screen" size={16} />
+                </span>
+                <span>{state.meeting ? 'Keluar Mode Meeting' : 'Mode Meeting'}</span>
+              </button>
+            )}
           </div>
         </div>
         <MonitoringKpis total={total} monthlyTarget={totalMonthlyTarget(data)} period={period} kpi={kpi} multi={multi} />

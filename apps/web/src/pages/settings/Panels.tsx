@@ -12,6 +12,7 @@ import { siteName, SITES, visibleSites } from '../../lib/sites';
 import { useApi, type ApiState } from '../../lib/useApi';
 import { Editor, ListTable, type Lookups } from './Fields';
 import { MENU_OPTIONS, SPEC, type Field } from './spec';
+import { resolveRoleAccess } from '../../lib/roleForm';
 import { useSaveSetting } from './Settings';
 import { TargetImport } from './TargetImport';
 import { WorkDatesPicker } from './WorkDatesPicker';
@@ -923,6 +924,16 @@ const PERM_LABEL: Readonly<Record<string, string>> = {
   'sales.edit': 'Ubah harga & kurs Sales (khusus pusat)',
 };
 
+/** Menu efektif sebuah role: daftar kosong = semua menu yang diizinkan izinnya. */
+function menuSummary(r: RoleRec): string {
+  if (!r.menus.length) return 'Semua sesuai izin';
+  return (
+    MENU_OPTIONS.filter(([id]) => id !== 'settings' && r.menus.includes(id))
+      .map(([, name]) => name)
+      .join(', ') || '—'
+  );
+}
+
 export function PermissionsPanel() {
   const roles = useApi<RoleRec[]>('/api/v3/access/roles');
   const list = roles.data ?? [];
@@ -933,6 +944,10 @@ export function PermissionsPanel() {
         <span className="settings-state">Diperiksa server</span>
       </header>
       <p className="settings-help">Atur hak akses role bawaan dan custom melalui tab Kelola Role.</p>
+      <p className="settings-help">
+        Akses juga dibatasi cakupan lokasi akun. Pengaturan global, role, pendaftaran, audit, sinkronisasi, dan ubah harga/kurs hanya untuk
+        akun dengan cakupan semua lokasi.
+      </p>
       <div className="settings-table">
         <table>
           <thead>
@@ -946,12 +961,22 @@ export function PermissionsPanel() {
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <th scope="row">Menu yang tampil</th>
+              {list.map((r) => (
+                <td key={r.code}>{menuSummary(r)}</td>
+              ))}
+            </tr>
             {Object.entries(PERM_LABEL).map(([p, l]) => (
               <tr key={p}>
                 <th scope="row">{l}</th>
                 {list.map((r) => (
                   <td key={r.code}>
-                    {r.permissions.includes(p) || (p === 'config.view' && r.permissions.includes('config.edit')) ? '✓' : '—'}
+                    {r.permissions.includes(p) ||
+                    (p === 'config.view' && r.permissions.includes('config.edit')) ||
+                    (p === 'sales.view' && r.permissions.includes('sales.edit'))
+                      ? '✓'
+                      : '—'}
                   </td>
                 ))}
               </tr>
@@ -1057,16 +1082,9 @@ export function RolesPanel() {
         .replace(/^-|-$/g, '')
         .slice(0, 40) ||
         `role-${Date.now().toString(36)}`);
-    const permissions = [...f.getAll('permission').map(String), ...settings];
-    if (menus.some((m) => m !== 'settings' && m !== 'sales') && !permissions.includes('dashboard.view'))
-      return setMsg(['Aktifkan izin lihat dashboard untuk menu dashboard yang dipilih.', true]);
-    if (menus.includes('export') && !permissions.includes('export.run'))
-      return setMsg(['Aktifkan izin ekspor untuk menu Export Data.', true]);
-    if (permissions.includes('sales.edit') && !permissions.includes('sales.view')) permissions.push('sales.view');
-    if (menus.includes('sales') && !permissions.includes('sales.view'))
-      return setMsg(['Aktifkan izin lihat Sales untuk menu Sales.', true]);
+    const access = resolveRoleAccess(menus, [...f.getAll('permission').map(String), ...settings]);
     api
-      .put(`/api/v3/access/roles/${code}`, { name: label, permissions, menus, ...(edit ? { version: edit.version } : {}) })
+      .put(`/api/v3/access/roles/${code}`, { name: label, ...access, ...(edit ? { version: edit.version } : {}) })
       .then(() => {
         setMsg([`Role ${label} disimpan.`, false]);
         setEdit(null);
@@ -1135,6 +1153,7 @@ export function RolesPanel() {
                         defaultChecked={Boolean(
                           edit &&
                           (!edit.menus.length || edit.menus.includes(id)) &&
+                          (id === 'sales' || edit.permissions.includes('dashboard.view')) &&
                           (id !== 'export' || edit.permissions.includes('export.run')) &&
                           (id !== 'sales' || edit.permissions.includes('sales.view')),
                         )}
@@ -1145,27 +1164,29 @@ export function RolesPanel() {
               ))}
               <section>
                 <h3>Fitur dashboard</h3>
-                {['dashboard.view', 'meeting.use', 'dashboard.investigate', 'linenote.edit', 'linenote.delete', 'export.run'].map((p) => (
+                {['meeting.use', 'dashboard.investigate', 'linenote.edit', 'linenote.delete'].map((p) => (
                   <label className="ck" key={p}>
                     {PERM_LABEL[p]}
                     <input
                       type="checkbox"
                       name="permission"
                       value={p}
-                      defaultChecked={edit ? edit.permissions.includes(p) : ['dashboard.view', 'meeting.use'].includes(p)}
+                      defaultChecked={edit ? edit.permissions.includes(p) : p === 'meeting.use'}
                     />
                   </label>
                 ))}
               </section>
               <section>
                 <h3>Sales</h3>
-                {['sales.view', 'sales.edit'].map((p) => (
+                {['sales.edit'].map((p) => (
                   <label className="ck" key={p}>
                     {PERM_LABEL[p]}
                     <input type="checkbox" name="permission" value={p} defaultChecked={edit ? edit.permissions.includes(p) : false} />
                   </label>
                 ))}
-                <small>Harga dan omzet sensitif. Mengubah harga/kurs hanya berlaku untuk akun dengan cakupan semua lokasi.</small>
+                <small>
+                  Untuk melihat Sales cukup centang menu Sales. Mengubah harga/kurs hanya berlaku untuk akun dengan cakupan semua lokasi.
+                </small>
               </section>
               <RoleSettingsAccess role={edit} />
             </div>

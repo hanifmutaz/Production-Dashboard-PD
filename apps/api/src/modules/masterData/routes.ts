@@ -1,7 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 import { seriesFromProductName } from '@v3/shared';
 import { z } from 'zod';
-import { canSeeLocation, principalOf, requireCentralScope, requirePermission } from '../../http/auth.js';
+import { canSeeLocation, principalOf, requireCentralScope, requireMenu, requirePermission } from '../../http/auth.js';
 import { isProductionLine } from './lineCodes.js';
 import { badRequest, forbidden, notFound, parseInput } from '../../http/errors.js';
 import { lineCode, tempat, versionField } from '../../http/schemas.js';
@@ -70,15 +70,20 @@ export function linesRoutes(
     return lines.map((l) => ({ ...l, series: l.product || auto.get(l.line_code) || '' }));
   };
 
-  r.get('/', requirePermission('dashboard.view', 'devices.manage'), async (req, res, next) => {
-    try {
-      const { locations } = principalOf(req);
-      const lines = (await repo.listActive()).filter((line) => canSeeLocation(locations, line.location));
-      res.json({ data: await withSeries(lines), status: 'ok' });
-    } catch (e) {
-      next(e);
-    }
-  });
+  r.get(
+    '/',
+    requirePermission('dashboard.view', 'devices.manage'),
+    requireMenu('lines', 'line', 'monitoring-output', 'settings'),
+    async (req, res, next) => {
+      try {
+        const { locations } = principalOf(req);
+        const lines = (await repo.listActive()).filter((line) => canSeeLocation(locations, line.location));
+        res.json({ data: await withSeries(lines), status: 'ok' });
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
 
   /** Semua line termasuk nonaktif (Settings → Master Produksi → Line). */
   r.get('/all', requirePermission('config.view'), async (req, res, next) => {

@@ -1,7 +1,7 @@
 import { daysInMonth, type Tempat } from '@v3/shared';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { canSeeLocation, requirePermission } from '../../http/auth.js';
+import { canSeeLocation, requireMenu, requirePermission } from '../../http/auth.js';
 import { forbidden, parseInput } from '../../http/errors.js';
 import { isoDate, lineCode, month, rangeQuery, tempat, year } from '../../http/schemas.js';
 import type { ReportingService } from './reportingService.js';
@@ -13,6 +13,9 @@ import type { ExecutiveService } from '../executive/executiveService.js';
 export function reportingRoutes(root: ReportingService, calendar: Pick<ExecutiveService, 'getCalendar'>): Router {
   const r = Router();
   const view = requirePermission('dashboard.view');
+  // Halaman web pemakai tiap endpoint. Saat halaman memakai endpoint baru, tambahkan menunya di sini.
+  const LINE = ['line', 'lines'];
+  const SUMMARY = requireMenu('hub', 'master', 'stoptime');
 
   async function resolve(
     req: Request,
@@ -44,7 +47,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     return { svc: await root.forSite(location), location };
   }
 
-  r.get('/line-detail', view, async (req, res, next) => {
+  r.get('/line-detail', view, requireMenu(...LINE), async (req, res, next) => {
     try {
       const q = parseInput(
         z.object({ line: lineCode, date: isoDate.optional(), shift: z.coerce.number().int().min(1).max(3).optional() }),
@@ -64,7 +67,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/summary/current', view, async (req, res, next) => {
+  r.get('/summary/current', view, requireMenu('master', 'stoptime'), async (req, res, next) => {
     try {
       const q = parseInput(z.object({ location: tempat.optional() }), req.query);
       const resolved = await resolve(req, res, q);
@@ -76,7 +79,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/summary/daily', view, async (req, res, next) => {
+  r.get('/summary/daily', view, SUMMARY, async (req, res, next) => {
     try {
       const q = parseInput(z.object({ date: isoDate, location: tempat.optional() }), req.query);
       const resolved = await resolve(req, res, q);
@@ -89,7 +92,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/summary/monthly', view, async (req, res, next) => {
+  r.get('/summary/monthly', view, SUMMARY, async (req, res, next) => {
     try {
       const q = parseInput(z.object({ year, month, location: tempat.optional() }), req.query);
       const resolved = await resolve(req, res, q);
@@ -104,7 +107,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/summary/range', view, async (req, res, next) => {
+  r.get('/summary/range', view, SUMMARY, async (req, res, next) => {
     try {
       const q = parseInput(rangeQuery, req.query);
       const resolved = await resolve(req, res, q);
@@ -117,7 +120,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/line-metrics', view, async (req, res, next) => {
+  r.get('/line-metrics', view, requireMenu('master', 'stoptime', 'monitoring-output', ...LINE), async (req, res, next) => {
     try {
       const q = parseInput(rangeQuery, req.query);
       const perDay = req.query['perDay'] === '1';
@@ -135,7 +138,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/trend/range', view, async (req, res, next) => {
+  r.get('/trend/range', view, requireMenu('hub', 'master'), async (req, res, next) => {
     try {
       const q = parseInput(rangeQuery, req.query);
       const resolved = await resolve(req, res, q);
@@ -154,7 +157,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/breakdown', view, async (req, res, next) => {
+  r.get('/breakdown', view, requireMenu('master', 'monitoring-output'), async (req, res, next) => {
     try {
       const q = parseInput(rangeQuery, req.query);
       const resolved = await resolve(req, res, q);
@@ -166,7 +169,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/reject', requirePermission('dashboard.view'), async (req, res, next) => {
+  r.get('/reject', view, requireMenu('monitoring-output', ...LINE), async (req, res, next) => {
     try {
       const q = parseInput(rangeQuery, req.query);
       const resolved = await resolve(req, res, q);
@@ -179,7 +182,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/stoptime', view, async (req, res, next) => {
+  r.get('/stoptime', view, requireMenu('stoptime', 'monitoring-output'), async (req, res, next) => {
     try {
       const q = parseInput(rangeQuery, req.query);
       const resolved = await resolve(req, res, q);
@@ -192,7 +195,7 @@ export function reportingRoutes(root: ReportingService, calendar: Pick<Executive
     }
   });
 
-  r.get('/reports', requirePermission('dashboard.investigate'), async (req, res, next) => {
+  r.get('/reports', requirePermission('dashboard.investigate'), requireMenu('monitoring-output'), async (req, res, next) => {
     try {
       const q = parseInput(rangeQuery, req.query);
       const resolved = await resolve(req, res, q);

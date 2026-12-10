@@ -71,7 +71,7 @@ describe('otorisasi per role (INV-004)', () => {
     const saved = await admin.put('/api/v3/access/roles/exporter', {
       name: 'Exporter',
       permissions: ['dashboard.view', 'export.run'],
-      menus: ['monitoring'],
+      menus: ['export'],
     });
     expect(saved.status).toBe(200);
     await admin.post('/api/v3/access/users', {

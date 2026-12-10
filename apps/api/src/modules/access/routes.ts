@@ -221,6 +221,10 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
             throw forbidden();
           await assertAssignableRole(tx, actor, target['role_id']);
         }
+        const current = (await tx.query('SELECT email, role_id FROM users WHERE id = $1 FOR UPDATE', [id])).rows[0];
+        const oldScope = (await tx.query('SELECT location FROM user_site_scope WHERE user_id = $1', [id])).rows.map((s) =>
+          String(s['location']),
+        );
         const roleId = b.role ? (await tx.query(`SELECT id FROM roles WHERE code = $1`, [b.role])).rows[0]?.['id'] : null;
         if (b.role && !roleId) throw badRequest('Role tidak dikenal');
         if (roleId) await assertAssignableRole(tx, actor, roleId);
@@ -237,7 +241,14 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
           for (const l of new Set(b.locations)) await tx.query(`INSERT INTO user_site_scope (user_id, location) VALUES ($1, $2)`, [id, l]);
         }
         // Sesi lama dicabut saat password/role/status berubah.
-        if (hash || b.email || b.role || b.locations || b.active === false) await tx.query(`DELETE FROM sessions WHERE user_id = $1`, [id]);
+        // Form selalu mengirim role & lokasi, jadi bandingkan nilainya: ganti nama saja tidak boleh me-logout.
+        const emailChanged = Boolean(b.email) && b.email !== current?.['email'];
+        const roleChanged = Boolean(roleId) && Number(roleId) !== Number(current?.['role_id']);
+        const scopeChanged =
+          b.locations !== undefined &&
+          (new Set(b.locations).size !== oldScope.length || !oldScope.every((l) => (b.locations as string[]).includes(l)));
+        if (hash || emailChanged || roleChanged || scopeChanged || b.active === false)
+          await tx.query(`DELETE FROM sessions WHERE user_id = $1`, [id]);
         await recordAudit(tx, req, {
           action: 'user.update',
           target: String(id),

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { canSeeLocation, requirePermission } from '../../http/auth.js';
+import { canSeeLocation, requireMenu, requirePermission } from '../../http/auth.js';
 import { forbidden, badRequest, parseInput } from '../../http/errors.js';
 import { isoDate, month, tempat, versionField, year } from '../../http/schemas.js';
 import type { DbPool } from '../../db/pool.js';
@@ -12,7 +12,7 @@ import { ExecutiveService, isTempat } from './executiveService.js';
 export function executiveRoutes(svc: ExecutiveService, pool: DbPool): Router {
   const r = Router();
 
-  r.get('/month', requirePermission('dashboard.view'), async (req, res, next) => {
+  r.get('/month', requirePermission('dashboard.view'), requireMenu('executive'), async (req, res, next) => {
     try {
       const q = parseInput(z.object({ year, month }), req.query);
       res.json({ data: await svc.month(q.year, q.month, req.principal?.locations), status: 'ok' });
@@ -21,7 +21,7 @@ export function executiveRoutes(svc: ExecutiveService, pool: DbPool): Router {
     }
   });
 
-  r.get('/trend', requirePermission('dashboard.view'), async (req, res, next) => {
+  r.get('/trend', requirePermission('dashboard.view'), requireMenu('executive'), async (req, res, next) => {
     try {
       const q = parseInput(z.object({ year, tempat: tempat.optional() }), req.query);
       const t = q.tempat;
@@ -32,16 +32,21 @@ export function executiveRoutes(svc: ExecutiveService, pool: DbPool): Router {
     }
   });
 
-  r.get('/calendar', requirePermission('dashboard.view', 'config.view'), async (req, res, next) => {
-    try {
-      const q = parseInput(z.object({ year, month, tempat }), req.query);
-      if (!canSeeLocation(req.principal?.locations ?? [], q.tempat)) throw forbidden();
-      if (!isTempat(q.tempat)) throw badRequest('tempat tidak valid');
-      res.json({ data: await svc.getCalendar(q.tempat, q.year, q.month), status: 'ok' });
-    } catch (e) {
-      next(e);
-    }
-  });
+  r.get(
+    '/calendar',
+    requirePermission('dashboard.view', 'config.view'),
+    requireMenu('monitoring-output', 'settings'),
+    async (req, res, next) => {
+      try {
+        const q = parseInput(z.object({ year, month, tempat }), req.query);
+        if (!canSeeLocation(req.principal?.locations ?? [], q.tempat)) throw forbidden();
+        if (!isTempat(q.tempat)) throw badRequest('tempat tidak valid');
+        res.json({ data: await svc.getCalendar(q.tempat, q.year, q.month), status: 'ok' });
+      } catch (e) {
+        next(e);
+      }
+    },
+  );
 
   r.put('/calendar', requirePermission('config.edit'), async (req, res, next) => {
     try {

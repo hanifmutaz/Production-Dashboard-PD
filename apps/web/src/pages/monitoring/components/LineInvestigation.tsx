@@ -88,6 +88,11 @@ export function LineInvestigation({ row, state, set, model, investigation, reaso
       </header>
       <div className="detail-body" id="detail-body">
         {reasonStrip}
+        {investigation.notice ? (
+          <div className="notice" role="status">
+            {investigation.notice}
+          </div>
+        ) : null}
         <DailyOutputChart row={row} day={day} actual={actual} set={set} isWork={isWork} model={model} />
         <ShiftOutputChart
           sorted={sorted}
