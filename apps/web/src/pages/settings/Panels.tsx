@@ -1,5 +1,3 @@
-import { carryWorkDates, formatDateRanges } from '@v3/shared';
-import { Tip } from '../../components/Tip';
 import { ConfirmDialog, Toast } from '../../components/DashboardUI';
 // Panel Settings yang memakai API asli (bukan penyimpanan settings generik).
 import { carryWorkDates, formatDateRanges } from '@v3/shared';
