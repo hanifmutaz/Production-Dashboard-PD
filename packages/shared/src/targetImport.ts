@@ -1,5 +1,10 @@
 // Impor target bulanan per line dari CSV/TSV (atau hasil tempel dari Excel). Fungsi murni: dipakai web (pratinjau)
 // dan diuji tanpa DB. Server tetap memvalidasi ulang semua baris, karena klien tidak dipercaya.
+//
+// Kolom tanggal_kerja berisi nomor tanggal di bulan yang dipilih, mis. "1–5, 8, 25–31" (sama dengan popup
+// "Atur tanggal"). Bila diisi, hari kerja = jumlah tanggal itu. Target 0 = line sengaja tidak punya target bulan ini.
+import { formatDateRanges } from './executive.js';
+import { daysInMonth } from './time.js';
 
 export const TARGET_IMPORT_MAX_ROWS = 500;
 export const TARGET_IMPORT_MAX_TARGET = 1_000_000_000;
@@ -11,7 +16,14 @@ export interface TargetImportRow {
   readonly line_code: string;
   readonly target: number;
   readonly work_days?: number;
+  /** Tanggal kerja (YYYY-MM-DD) di bulan impor; hanya ada bila kolom tanggal_kerja diisi. */
+  readonly work_dates?: readonly string[];
   readonly note?: string;
+}
+
+export interface TargetImportPeriod {
+  readonly year: number;
+  readonly month: number;
 }
 
 export interface TargetImportError {
@@ -26,7 +38,7 @@ export interface TargetImportParse {
   readonly skipped: number;
 }
 
-type Column = 'line_code' | 'target' | 'work_days' | 'note' | 'ignore';
+type Column = 'line_code' | 'target' | 'work_days' | 'work_dates' | 'note' | 'ignore';
 
 const HEADER_ALIASES: Readonly<Record<string, Column>> = {
   line: 'line_code',
@@ -44,6 +56,13 @@ const HEADER_ALIASES: Readonly<Record<string, Column>> = {
   hari_kerja: 'work_days',
   hari: 'work_days',
   days: 'work_days',
+  tanggal_kerja: 'work_dates',
+  tgl_kerja: 'work_dates',
+  tanggal: 'work_dates',
+  tgl: 'work_dates',
+  work_dates: 'work_dates',
+  workdates: 'work_dates',
+  dates: 'work_dates',
   note: 'note',
   catatan: 'note',
   keterangan: 'note',
@@ -112,7 +131,49 @@ export function parseCount(text: string): number | null {
   return whole ? Number(whole[1]) : null;
 }
 
-export function parseTargetImport(input: string): TargetImportParse {
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/**
+ * Daftar tanggal kerja dari teks: "1–5, 8, 25–31", "1-5 8", "1 sd 5", "1..5" atau tanggal lengkap "2026-12-08".
+ * Mengembalikan YYYY-MM-DD unik & terurut, atau pesan galat. Teks kosong = [] (pemanggil memutuskan artinya).
+ */
+export function parseWorkDates(text: string, period: TargetImportPeriod): string[] | string {
+  const last = daysInMonth(period.year, period.month);
+  const prefix = `${period.year}-${pad2(period.month)}-`;
+  const days = new Set<number>();
+  const cleaned = text
+    .trim()
+    .toLowerCase()
+    .replace(/\s*(?:s\/d|sd|sampai|\.\.|[-–—~])\s*(?=\d)/g, '-');
+  if (cleaned === '') return [];
+  for (const token of cleaned.split(/[\s,;/]+/).filter(Boolean)) {
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(token);
+    if (iso) {
+      if (`${iso[1]}-${iso[2]}-` !== prefix) return `Tanggal ${token} di luar bulan ${prefix.slice(0, 7)}.`;
+      const d = Number(iso[3]);
+      if (d < 1 || d > last) return `Tanggal ${token} tidak ada.`;
+      days.add(d);
+      continue;
+    }
+    const range = /^(\d{1,2})(?:-(\d{1,2}))?$/.exec(token);
+    if (!range) {
+      // Excel suka mengubah "1-5" menjadi tanggal (mis. "01-Mei" / "5/1/2026") saat file dibuka lalu disimpan.
+      return /[a-z]/.test(token)
+        ? `Tanggal kerja "${text.trim()}" tidak dikenali (mungkin diubah Excel jadi tanggal). Tulis seperti 1–5, 8 atau 1 sd 5.`
+        : `Tanggal kerja "${text.trim()}" tidak dikenali. Tulis seperti 1–5, 8, 25–31.`;
+    }
+    const from = Number(range[1]);
+    const to = range[2] === undefined ? from : Number(range[2]);
+    if (from < 1 || to > last || from > to) return `Tanggal kerja "${token}" di luar 1–${last} atau terbalik.`;
+    for (let d = from; d <= to; d += 1) days.add(d);
+  }
+  return [...days].sort((a, b) => a - b).map((d) => prefix + pad2(d));
+}
+
+/**
+ * @param period bulan impor; wajib agar kolom tanggal_kerja bisa dibaca (nomor tanggal → YYYY-MM-DD).
+ */
+export function parseTargetImport(input: string, period?: TargetImportPeriod): TargetImportParse {
   const errors: TargetImportError[] = [];
   const rows: TargetImportRow[] = [];
   let skipped = 0;
@@ -139,7 +200,7 @@ export function parseTargetImport(input: string): TargetImportParse {
   } else {
     return {
       rows,
-      errors: [{ row: first.no, message: 'Header tidak dikenali. Gunakan kolom: line_code, target, work_days, note.' }],
+      errors: [{ row: first.no, message: 'Header tidak dikenali. Gunakan kolom: line_code, target, tanggal_kerja, note.' }],
       skipped,
     };
   }
@@ -185,12 +246,41 @@ export function parseTargetImport(input: string): TargetImportParse {
       }
       work_days = d;
     }
+    const rawDates = order.includes('work_dates') ? get('work_dates') : '';
+    let work_dates: string[] | undefined;
+    if (rawDates !== '') {
+      if (!period) {
+        errors.push({ row: no, message: 'Bulan impor belum dipilih, tanggal kerja tidak bisa dibaca.' });
+        continue;
+      }
+      const parsed = parseWorkDates(rawDates, period);
+      if (typeof parsed === 'string') {
+        errors.push({ row: no, message: `${code}: ${parsed}` });
+        continue;
+      }
+      if (work_days !== undefined && work_days !== parsed.length) {
+        errors.push({
+          row: no,
+          message: `${code}: hari kerja ${work_days} tidak sama dengan jumlah tanggal kerja (${parsed.length}). Kosongkan salah satu.`,
+        });
+        continue;
+      }
+      work_dates = parsed;
+      work_days = parsed.length;
+    }
     const note = get('note');
     if (note.length > TARGET_IMPORT_MAX_NOTE) {
       errors.push({ row: no, message: `Catatan ${code} terlalu panjang (maksimal ${TARGET_IMPORT_MAX_NOTE} karakter).` });
       continue;
     }
-    rows.push({ row: no, line_code: code, target, ...(work_days !== undefined ? { work_days } : {}), ...(note ? { note } : {}) });
+    rows.push({
+      row: no,
+      line_code: code,
+      target,
+      ...(work_days !== undefined ? { work_days } : {}),
+      ...(work_dates !== undefined ? { work_dates } : {}),
+      ...(note ? { note } : {}),
+    });
   }
   if (rows.length > TARGET_IMPORT_MAX_ROWS) errors.push({ row: 0, message: `Terlalu banyak baris (maksimal ${TARGET_IMPORT_MAX_ROWS}).` });
   return { rows, errors, skipped };
@@ -200,11 +290,17 @@ export interface TargetTemplateLine {
   readonly line_code: string;
   readonly series: string;
   readonly target?: number | undefined;
+  /** Dipakai hanya untuk data lama yang belum punya tanggal kerja. */
   readonly work_days?: number | undefined;
+  /** Tanggal kerja (YYYY-MM-DD); ditulis sebagai rentang nomor tanggal, mis. "1–5, 8". */
+  readonly work_dates?: readonly string[] | undefined;
   readonly note?: string | undefined;
 }
 
-/** Template CSV: semua line di lokasi, target yang sudah ada terisi. Dibuka rapi di Excel (BOM + "sep=;"). */
+/**
+ * Template CSV: semua line di lokasi, target & tanggal kerja yang sudah ada terisi. Dibuka rapi di Excel (BOM + "sep=;").
+ * Rentang memakai en dash ("1–5") supaya Excel tidak mengubahnya menjadi tanggal.
+ */
 export function buildTargetTemplate(lines: readonly TargetTemplateLine[]): string {
   const cell = (v: string | number | undefined): string => {
     const s = v === undefined ? '' : String(v);
@@ -212,7 +308,12 @@ export function buildTargetTemplate(lines: readonly TargetTemplateLine[]): strin
     const safe = /^[=+\-@]/.test(s) && Number.isNaN(Number(s)) ? "'" + s : s;
     return /[;"\n\r]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
   };
-  const out = ['sep=;', 'line_code;series;target;work_days;note'];
-  for (const l of lines) out.push([l.line_code, l.series, l.target, l.work_days, l.note].map(cell).join(';'));
+  const out = ['sep=;', 'line_code;series;target;tanggal_kerja;work_days;note'];
+  for (const l of lines) {
+    const dates = l.work_dates?.length ? formatDateRanges(l.work_dates) : undefined;
+    // work_days hanya untuk data lama tanpa tanggal; bila tanggal ada, hari kerja dihitung dari tanggal.
+    const days = dates === undefined ? l.work_days : undefined;
+    out.push([l.line_code, l.series, l.target, dates, days, l.note].map(cell).join(';'));
+  }
   return '\uFEFF' + out.join('\r\n') + '\r\n';
 }

@@ -27,6 +27,15 @@ export interface HourlyPoint {
   readonly pencapaian: number | null;
 }
 
+export interface LineDetailProduct {
+  readonly product_name: string | null;
+  readonly cl_no: string | null;
+  readonly qty: number | null;
+  readonly swi: number | null;
+  readonly actual: number | null;
+  readonly active: boolean;
+}
+
 export interface LineDetail {
   readonly shiftKpi?: ReturnType<typeof import('./productionReport.js').productionKpi>;
   readonly line: string;
@@ -41,6 +50,8 @@ export interface LineDetail {
   readonly cl_no: string | null;
   readonly cycle_time_swi: number | null;
   readonly cycle_time_actual: number | null;
+  /** Semua produk (slot ber-CL No) di laporan shift ini; active = produk yang angkanya tampil di kartu CT. */
+  readonly products?: readonly LineDetailProduct[];
   readonly output_plan: number | null;
   readonly output_total: number | null;
   /** Plan − Actual (OQ-006): positif = kurang dari target. */

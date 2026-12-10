@@ -326,8 +326,9 @@ function MonthTargets({
         setMessage([`Isi target ${label} dengan angka bulat 0–1.000.000.000 pcs.`, true]);
         return;
       }
-      if (!d.dates.length && !d.legacyDays) {
-        setMessage([`Pilih minimal satu tanggal kerja untuk ${label}.`, true]);
+      // Target 0 = line sengaja tanpa target bulan ini: tanggal kerja tidak wajib.
+      if (Number(d.qty) > 0 && !d.dates.length && !d.legacyDays) {
+        setMessage([`Pilih minimal satu tanggal kerja untuk ${label}, atau isi target 0 bila line ini tidak punya target.`, true]);
         return;
       }
       if (inactive.has(label)) {
@@ -346,7 +347,7 @@ function MonthTargets({
       for (const [id, d] of pending) {
         current = id.slice(id.indexOf(':') + 1);
         const body = { year, month, target: Number(d.qty), version: d.version };
-        const days = d.dates.length ? { work_dates: d.dates } : { work_days: d.legacyDays };
+        const days = d.dates.length ? { work_dates: d.dates } : d.legacyDays ? { work_days: d.legacyDays } : { work_dates: [] };
         await api.put('/api/v3/planning/line', { ...body, line_code: current, ...days, note: d.note });
         completed += 1;
         setDrafts((old) => omitKey(old, id));
@@ -425,9 +426,10 @@ function MonthTargets({
       !(hideInactive && inactive.has(code)),
   );
   const error = master.error || plan.error || calendar.error;
-  // Line aktif tanpa target (belum diisi atau 0) tidak punya plan di Monitoring/Executive; outputnya tetap dihitung di Actual.
-  const noTarget = [...lines].filter(([code]) => !inactive.has(code) && !(Number(saved.get('line:' + code)?.qty) > 0));
-  const zeroTarget = noTarget.filter(([code]) => saved.get('line:' + code)?.qty === '0').length;
+  // Line aktif tanpa target tidak punya plan di Monitoring/Executive; outputnya tetap dihitung di Actual.
+  // "Belum diisi" = lupa diisi; target 0 = sengaja ditandai tanpa target (dipisah supaya yang lupa terlihat).
+  const noTarget = [...lines].filter(([code]) => !inactive.has(code) && !saved.has('line:' + code));
+  const zeroTarget = [...lines].filter(([code]) => !inactive.has(code) && saved.get('line:' + code)?.qty === '0').length;
   const activeCount = [...lines].filter(([code]) => !inactive.has(code)).length;
   return (
     <>
@@ -502,10 +504,11 @@ function MonthTargets({
           )}
         </header>
         <Feedback msg={error || message[0]} error={Boolean(error) || message[1]} />
-        {ready && noTarget.length > 0 && (
+        {ready && (noTarget.length > 0 || zeroTarget > 0) && (
           <p className="settings-help" role="note">
-            {noTarget.length} dari {activeCount} line aktif belum punya target bulan ini
-            {zeroTarget ? ` (${zeroTarget} berisi 0, dihitung sama seperti belum ada target)` : ''}. Line tanpa target tidak punya
+            {noTarget.length > 0 ? `${noTarget.length} dari ${activeCount} line aktif belum diisi targetnya bulan ini. ` : ''}
+            {zeroTarget > 0 ? `${zeroTarget} line ditandai tanpa target (0). ` : ''}
+            Isi <strong>0</strong> untuk line yang memang tidak punya target (tanggal kerja tidak wajib). Line tanpa target tidak punya
             Target/Gap di Monitoring dan Executive, tetapi outputnya tetap dihitung di Actual.
           </p>
         )}
@@ -522,7 +525,9 @@ function MonthTargets({
                   line_code: code,
                   series,
                   target: t ? Number(t.qty) : undefined,
-                  work_days: t ? dayCount(t) : undefined,
+                  // Line baru diisi tanggal kalender lokasi; data lama tanpa tanggal tetap memakai jumlah hari.
+                  work_dates: t ? t.dates : calendarDates,
+                  work_days: t && !t.dates.length ? (t.legacyDays ?? undefined) : undefined,
                   note: t?.note || undefined,
                 };
               })}
@@ -572,6 +577,7 @@ function MonthTargets({
                 const d = value(id);
                 const off = inactive.has(code);
                 const days = dayCount(d);
+                const zero = d.qty === '0';
                 const rows = [
                   <tr key={code} className={off ? 'line-inactive' : undefined} {...(off ? { 'aria-disabled': true } : {})}>
                     <th scope="row">
@@ -599,7 +605,17 @@ function MonthTargets({
                             }
                             tabIndex={d.dates.length || d.legacyDays ? 0 : undefined}
                           >
-                            {d.dates.length ? `${days} hari` : d.legacyDays ? `${d.legacyDays} hari` : '—'}
+                            {zero && !d.dates.length ? (
+                              <span className="badge" data-tip="Target 0: line tidak punya target bulan ini">
+                                Tanpa target
+                              </span>
+                            ) : d.dates.length ? (
+                              `${days} hari`
+                            ) : d.legacyDays ? (
+                              `${d.legacyDays} hari`
+                            ) : (
+                              '—'
+                            )}
                           </span>
                           {canEdit && (
                             <button
@@ -616,7 +632,7 @@ function MonthTargets({
                         </div>
                       )}
                     </td>
-                    <td>{!off && d.qty !== '' && days > 0 ? fmt(Number(d.qty) / days) : '—'}</td>
+                    <td>{!off && d.qty !== '' && !zero && days > 0 ? fmt(Number(d.qty) / days) : '—'}</td>
                     <td>
                       {canEdit && !off ? (
                         <input

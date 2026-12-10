@@ -191,6 +191,16 @@ export class ReportingService {
       cl_no: product?.cl_no ?? null,
       cycle_time_swi: product?.swi ?? null,
       cycle_time_actual: product?.actual ?? null,
+      products: row.products
+        .filter((p) => p.cl_no)
+        .map((p) => ({
+          product_name: p.product_name,
+          cl_no: p.cl_no,
+          qty: p.qty,
+          swi: p.swi,
+          actual: p.actual,
+          active: p === product,
+        })),
       output_plan: plan,
       output_total: actual,
       deviasi_target: plan !== null && actual !== null ? deviasi(plan, actual) : null,

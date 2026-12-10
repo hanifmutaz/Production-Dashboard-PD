@@ -99,4 +99,14 @@ describe('target per line: hari kerja berdasarkan tanggal', () => {
     expect(res.body.data.items[1].message).toMatch(/nonaktif/i);
     expect((await admin.get(list)).body.data.lines[0]).toMatchObject({ work_days: 10, work_dates: [] });
   });
+
+  test('target 0 boleh disimpan tanpa tanggal kerja; target > 0 tetap wajib tanggal', async () => {
+    const { admin } = await setup();
+    const zero = await admin.put(put, { line_code: 'L01', year: 2026, month: 12, target: 0, work_dates: [] });
+    expect(zero.status).toBe(200);
+    expect(zero.body.data).toMatchObject({ target: 0, work_dates: [] });
+    expect(Number(zero.body.data.work_days)).toBeGreaterThanOrEqual(1);
+    const bad = await admin.put(put, { line_code: 'L02', year: 2026, month: 12, target: 50, work_dates: [] });
+    expect(bad.status).toBe(400);
+  });
 });

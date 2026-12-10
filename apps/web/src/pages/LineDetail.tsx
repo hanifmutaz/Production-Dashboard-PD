@@ -83,7 +83,11 @@ function Lmc({
   s,
   nb,
   badge,
+  tip,
+  extra,
 }: {
+  readonly tip?: string | undefined;
+  readonly extra?: ReactNode;
   readonly lb: string;
   readonly v: ReactNode;
   readonly c: string;
@@ -93,9 +97,10 @@ function Lmc({
   readonly badge: string;
 }) {
   return (
-    <div className={`mc${s ? ' s' : ''}`} {...(nb ? { style: { borderRight: 0 } } : {})}>
+    <div className={`mc${s ? ' s' : ''}`} {...(nb ? { style: { borderRight: 0 } } : {})} {...(tip ? { 'data-tip': tip, tabIndex: 0 } : {})}>
       <div>
         <small>{lb}</small> <i className="bg">{badge}</i>
+        {extra}
       </div>
       <div className="mv">
         <b className={c}>{v}</b>
@@ -285,6 +290,29 @@ export function LineDetail({ line }: { readonly line: string }) {
   const stm = rg ? rsum((r) => r.stoptime) : (d?.stoptime_total ?? null);
   const swi = d?.cycle_time_swi ?? null;
   const ca = d?.cycle_time_actual ?? null;
+  // Lebih dari satu produk dalam satu shift: kartu tetap menampilkan produk aktif, rincian semua produk di tooltip.
+  const ctProducts = d?.products ?? [];
+  const multiCt = ctProducts.length > 1;
+  const sec = (v: number | null): string => (v === null ? '-' : `${fmt(v)} s`);
+  const ctTip = (kind: 'swi' | 'actual'): string | undefined =>
+    multiCt
+      ? [
+          `Cycle Time ${kind === 'swi' ? 'SWI' : 'Actual'} · ${ctProducts.length} produk`,
+          ...ctProducts.map((p) => {
+            const name = `${p.active ? '▶ ' : ''}${p.product_name ?? '—'}${p.cl_no ? ` (CL ${p.cl_no})` : ''}`;
+            const qty = p.qty !== null ? ` · ${fmt(p.qty)} pcs` : '';
+            return kind === 'swi'
+              ? `${name}: ${sec(p.swi)}${qty}`
+              : `${name}: ${sec(p.actual)} vs SWI ${sec(p.swi)}${p.actual !== null && p.swi !== null && p.actual > p.swi ? ' ⚠ lambat' : ''}`;
+          }),
+          '▶ = produk aktif (angka di kartu)',
+        ].join('\n')
+      : undefined;
+  const ctExtra = multiCt ? (
+    <i className="bg" aria-label={`${ctProducts.length} produk, lihat rincian`}>
+      {ctProducts.length} produk ⓘ
+    </i>
+  ) : null;
   const mo = month.data?.rows[0];
 
   const hr: Hour[] = rg
@@ -534,7 +562,7 @@ export function LineDetail({ line }: { readonly line: string }) {
             />
           </div>
           <div className="g3">
-            <Lmc lb="Cycle Time SWI" v={swi === null ? '-' : swi} c="gr" u="sec" s badge={badge} />
+            <Lmc lb="Cycle Time SWI" v={swi === null ? '-' : swi} c="gr" u="sec" s badge={badge} tip={ctTip('swi')} extra={ctExtra} />
             <Lmc
               lb="Cycle Time Actual"
               v={ca === null ? '-' : ca}
@@ -542,6 +570,8 @@ export function LineDetail({ line }: { readonly line: string }) {
               u="sec"
               s
               badge={badge}
+              tip={ctTip('actual')}
+              extra={ctExtra}
             />
             <Lmc lb="Total Stoptime" v={stm === null ? '-' : fmt(stm)} c="or" u="menit" s nb badge={badge} />
           </div>

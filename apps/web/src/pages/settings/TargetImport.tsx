@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   buildTargetTemplate,
+  formatDateRanges,
   parseTargetImport,
   TARGET_IMPORT_MAX_ROWS,
   type TargetImportError,
@@ -15,6 +16,7 @@ type Status = 'create' | 'update' | 'unchanged' | 'error';
 interface Values {
   readonly target: number;
   readonly work_days: number;
+  readonly work_dates?: readonly string[];
   readonly note: string;
 }
 interface Item {
@@ -81,7 +83,7 @@ export function TargetImport({ year, month, site, templateLines, blocked, onAppl
     setText(await file.text());
   };
   const send = async (apply: boolean): Promise<void> => {
-    const parsed = parseTargetImport(text);
+    const parsed = parseTargetImport(text, { year, month });
     setClientErrors(parsed.errors);
     if (!parsed.rows.length) {
       setResult(null);
@@ -103,10 +105,11 @@ export function TargetImport({ year, month, site, templateLines, blocked, onAppl
         year,
         month,
         apply,
-        rows: parsed.rows.map(({ line_code, target, work_days, note }) => ({
+        rows: parsed.rows.map(({ line_code, target, work_days, work_dates, note }) => ({
           line_code,
           target,
           ...(work_days !== undefined ? { work_days } : {}),
+          ...(work_dates !== undefined ? { work_dates } : {}),
           ...(note !== undefined ? { note } : {}),
         })),
       });
@@ -144,9 +147,10 @@ export function TargetImport({ year, month, site, templateLines, blocked, onAppl
       {open && (
         <div className="settings-card" style={{ marginTop: '0.5rem' }}>
           <p className="settings-help">
-            Bulan target: <strong>{period}</strong>. Unduh template, isi kolom <code>target</code> (dan <code>work_days</code> bila perlu),
-            lalu tempel isinya di sini atau pilih file CSV. Baris dengan target kosong dilewati. Hari kerja kosong memakai kalender kerja.
-            Impor menimpa target yang sudah ada.
+            Bulan target: <strong>{period}</strong>. Unduh template, isi kolom <code>target</code> dan <code>tanggal_kerja</code> (nomor
+            tanggal di bulan ini, mis. <code>1–5, 8, 25–31</code> atau <code>1 sd 20</code>), lalu tempel isinya di sini atau pilih file
+            CSV. Hari kerja = jumlah tanggal. Isi target <code>0</code> untuk line yang tidak punya target (tanggal boleh kosong). Baris
+            dengan target kosong dilewati; tanggal kosong mempertahankan tanggal lama / kalender kerja. Impor menimpa target yang sudah ada.
           </p>
           {blocked ? (
             <p className="settings-feedback" role="status">
@@ -157,7 +161,7 @@ export function TargetImport({ year, month, site, templateLines, blocked, onAppl
             aria-label="Data target (tempel dari Excel atau CSV)"
             rows={6}
             style={{ width: '100%', fontFamily: 'monospace' }}
-            placeholder={'line_code;target;work_days;note\nL01;30000;21;revisi'}
+            placeholder={'line_code;target;tanggal_kerja;note\nL01;30000;1–5, 8–20;revisi\nL02;0;;tidak jalan bulan ini'}
             value={text}
             disabled={busy}
             onChange={(e) => {
@@ -217,7 +221,7 @@ export function TargetImport({ year, month, site, templateLines, blocked, onAppl
                       <th>Line</th>
                       <th>Status</th>
                       <th>Target</th>
-                      <th>Hari kerja</th>
+                      <th>Tanggal kerja</th>
                       <th>Keterangan</th>
                     </tr>
                   </thead>
@@ -230,7 +234,15 @@ export function TargetImport({ year, month, site, templateLines, blocked, onAppl
                           {i.before && i.before.target !== i.after?.target ? `${fmt(i.before.target)} → ` : ''}
                           {i.after ? fmt(i.after.target) : '—'}
                         </td>
-                        <td>{i.after ? i.after.work_days : '—'}</td>
+                        <td>
+                          {!i.after
+                            ? '—'
+                            : i.after.target === 0 && !i.after.work_dates?.length
+                              ? 'Tanpa target'
+                              : i.after.work_dates?.length
+                                ? `${i.after.work_days} hari (tgl ${formatDateRanges(i.after.work_dates)})`
+                                : `${i.after.work_days} hari (kalender kerja)`}
+                        </td>
                         <td>{i.message ?? (i.after?.note || '')}</td>
                       </tr>
                     ))}

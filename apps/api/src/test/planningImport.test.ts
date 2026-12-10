@@ -104,4 +104,41 @@ describe('impor target per line', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ target: '2026-11' });
   });
+
+  test('tanggal_kerja dari file disimpan, impor ulang tanggal sama = unchanged, beda tanggal = update', async () => {
+    const { admin } = await setup();
+    const dates = ['2026-11-25', '2026-11-26', '2026-11-27'];
+    const first = await admin.post(url, { year: 2026, month: 11, apply: true, rows: [row('L01', 900, { work_dates: dates })] });
+    expect(first.body.data.items[0]).toMatchObject({ status: 'create', after: { work_days: 3, work_dates: dates } });
+    const saved = (await admin.get('/api/v3/planning?year=2026&month=11')).body.data.lines[0];
+    expect(saved).toMatchObject({ work_days: 3, work_dates: dates });
+
+    const same = await admin.post(url, { year: 2026, month: 11, rows: [row('L01', 900, { work_dates: [...dates].reverse() })] });
+    expect(same.body.data.summary).toMatchObject({ unchanged: 1 });
+    const moved = await admin.post(url, {
+      year: 2026,
+      month: 11,
+      rows: [row('L01', 900, { work_dates: ['2026-11-01', '2026-11-02', '2026-11-03'] })],
+    });
+    expect(moved.body.data.summary).toMatchObject({ update: 1 });
+  });
+
+  test('tanggal di luar bulan / tidak cocok dengan work_days / kosong padahal target > 0 ditolak per baris', async () => {
+    const { admin } = await setup();
+    const res = await admin.post(url, {
+      year: 2026,
+      month: 11,
+      rows: [row('L01', 10, { work_dates: ['2026-12-01'] }), row('L02', 10, { work_dates: ['2026-11-01'], work_days: 5 })],
+    });
+    expect(res.body.data.items.map((i: { status: string }) => i.status)).toEqual(['error', 'error']);
+  });
+
+  test('target 0 = tanpa target: diterima tanpa tanggal kerja', async () => {
+    const { admin } = await setup();
+    const res = await admin.post(url, { year: 2026, month: 11, apply: true, rows: [row('L01', 0, { work_dates: [] })] });
+    expect(res.body.data.summary).toMatchObject({ create: 1, error: 0 });
+    const saved = (await admin.get('/api/v3/planning?year=2026&month=11')).body.data.lines[0];
+    expect(saved).toMatchObject({ target: 0, work_dates: [] });
+    expect(Number(saved.work_days)).toBeGreaterThanOrEqual(1);
+  });
 });

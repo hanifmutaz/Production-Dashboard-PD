@@ -17,6 +17,8 @@ const importRow = z.object({
   line_code: lineCode,
   target: z.number().int().min(0).max(1_000_000_000),
   work_days: z.number().int().min(1).max(31).optional(),
+  /** Tanggal kerja (YYYY-MM-DD) di bulan impor. Bila diisi, work_days = jumlah tanggal. */
+  work_dates: z.array(z.string().max(10)).max(31).optional(),
   note: z.string().trim().max(130).optional(),
 });
 const importBody = z.object({
@@ -30,8 +32,11 @@ type ImportStatus = 'create' | 'update' | 'unchanged' | 'error';
 interface ImportValues {
   readonly target: number;
   readonly work_days: number;
+  /** Kosong = ikut kalender kerja lokasi. */
+  readonly work_dates: readonly string[];
   readonly note: string;
 }
+const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 interface ImportItem {
   readonly line_code: string;
   readonly status: ImportStatus;
@@ -86,15 +91,20 @@ export function planningRoutes(pool: DbPool, calendar: CalendarLookup): Router {
       );
       const userId = req.principal?.id ?? null;
       const workDates = b.work_dates ? normalizeWorkDates(b.year, b.month, b.work_dates) : [];
-      if (b.work_dates && !workDates.length) throw badRequest('Pilih minimal satu tanggal kerja pada bulan ini.');
-      const workDays = b.work_dates ? workDates.length : b.work_days;
-      if (workDays === undefined) throw badRequest('Tanggal kerja wajib diisi.');
+      // Target 0 = line sengaja tidak punya target bulan ini: tanggal kerja tidak wajib.
+      const noTarget = b.target === 0;
+      if (b.work_dates && !workDates.length && !noTarget) throw badRequest('Pilih minimal satu tanggal kerja pada bulan ini.');
+      let workDays = workDates.length ? workDates.length : b.work_dates && !noTarget ? undefined : b.work_days;
+      if (workDays === undefined && !noTarget) throw badRequest('Tanggal kerja wajib diisi.');
       const row = await withTransaction(pool, async (tx) => {
         const line = await tx.query('SELECT location, active FROM lines WHERE line_code=$1 FOR SHARE', [b.line_code]);
         if (!line.rows.length) throw notFound('Line tidak terdaftar');
-        if (!canSeeLocation(req.principal?.locations ?? [], String(line.rows[0]?.['location']))) throw forbidden();
+        const site = String(line.rows[0]?.['location']);
+        if (!canSeeLocation(req.principal?.locations ?? [], site)) throw forbidden();
         if (line.rows[0]?.['active'] === false)
           throw badRequest('Line nonaktif. Aktifkan dulu di Master Produksi sebelum mengatur targetnya.');
+        // Kolom work_days wajib 1–31: target 0 tanpa tanggal memakai jumlah hari kerja kalender lokasi (tidak dipakai menghitung plan).
+        if (workDays === undefined) workDays = Math.max(1, workingDays(b.year, b.month, (await calendar(site, b.year, b.month)).holidays));
         const saved = await saveVersioned(tx, {
           version: b.version,
           insertSql: `INSERT INTO line_targets (line_code, year, month, target, work_days, note, updated_by, work_dates) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -139,11 +149,13 @@ export function planningRoutes(pool: DbPool, calendar: CalendarLookup): Router {
         const before = new Map<string, ImportValues>(
           existingRows.rows.map((x) => [
             String(x['line_code']),
-            { target: Number(x['target']), work_days: Number(x['work_days']), note: String(x['note'] ?? '') },
+            {
+              target: Number(x['target']),
+              work_days: Number(x['work_days']),
+              work_dates: Array.isArray(x['work_dates']) ? x['work_dates'].map(String).sort() : [],
+              note: String(x['note'] ?? ''),
+            },
           ]),
-        );
-        const datesBefore = new Map<string, string[]>(
-          existingRows.rows.map((x) => [String(x['line_code']), Array.isArray(x['work_dates']) ? x['work_dates'].map(String) : []]),
         );
         const defaultDays = new Map<string, number>();
         const daysFor = async (site: string): Promise<number> => {
@@ -174,22 +186,51 @@ export function planningRoutes(pool: DbPool, calendar: CalendarLookup): Router {
             continue;
           }
           const old = before.get(code);
-          const after: ImportValues = {
-            target: row.target,
-            work_days: row.work_days ?? old?.work_days ?? (await daysFor(site)),
-            note: row.note ?? old?.note ?? '',
-          };
-          // Tanggal kerja hanya dipertahankan bila jumlah hari tidak diubah impor; kalau diubah, kembali ke hitungan hari + kalender lokasi.
-          const keptDates = datesBefore.get(code) ?? [];
-          const dates = keptDates.length === after.work_days ? keptDates : [];
+          let after: ImportValues;
+          if (row.work_dates) {
+            // Kolom tanggal_kerja diisi: tanggal menjadi sumber kebenaran, hari kerja = jumlah tanggal.
+            const dates = normalizeWorkDates(b.year, b.month, row.work_dates);
+            if (dates.length !== new Set(row.work_dates).size) {
+              items.push({
+                line_code: code,
+                status: 'error',
+                message: `Ada tanggal kerja di luar bulan ${b.year}-${String(b.month).padStart(2, '0')}.`,
+              });
+              continue;
+            }
+            if (row.work_days !== undefined && row.work_days !== dates.length) {
+              items.push({ line_code: code, status: 'error', message: 'Hari kerja tidak sama dengan jumlah tanggal kerja.' });
+              continue;
+            }
+            if (!dates.length && row.target > 0) {
+              items.push({ line_code: code, status: 'error', message: 'Tanggal kerja kosong padahal target > 0.' });
+              continue;
+            }
+            after = {
+              target: row.target,
+              work_days: dates.length || old?.work_days || (await daysFor(site)),
+              work_dates: dates,
+              note: row.note ?? old?.note ?? '',
+            };
+          } else {
+            const work_days = row.work_days ?? old?.work_days ?? (await daysFor(site));
+            // Tanpa kolom tanggal: tanggal lama dipertahankan bila jumlah hari tidak diubah; kalau diubah, kembali ke hitungan hari + kalender lokasi.
+            const kept = old?.work_dates ?? [];
+            after = { target: row.target, work_days, work_dates: kept.length === work_days ? kept : [], note: row.note ?? old?.note ?? '' };
+          }
           if (!old) {
             items.push({ line_code: code, status: 'create', after });
-            writes.push({ code, values: after, dates });
-          } else if (old.target === after.target && old.work_days === after.work_days && old.note === after.note) {
+            writes.push({ code, values: after, dates: [...after.work_dates] });
+          } else if (
+            old.target === after.target &&
+            old.work_days === after.work_days &&
+            sameList(old.work_dates, after.work_dates) &&
+            old.note === after.note
+          ) {
             items.push({ line_code: code, status: 'unchanged', before: old, after });
           } else {
             items.push({ line_code: code, status: 'update', before: old, after });
-            writes.push({ code, values: after, dates });
+            writes.push({ code, values: after, dates: [...after.work_dates] });
           }
         }
         const count = (s: ImportStatus) => items.filter((i) => i.status === s).length;

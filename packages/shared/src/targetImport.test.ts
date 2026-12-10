@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { buildTargetTemplate, detectDelimiter, parseCount, parseTargetImport } from './targetImport.js';
+import { buildTargetTemplate, detectDelimiter, parseCount, parseTargetImport, parseWorkDates } from './targetImport.js';
 
 describe('parseCount', () => {
   test('menerima bilangan bulat dan pemisah ribuan, menolak desimal bermakna', () => {
@@ -73,5 +73,54 @@ describe('buildTargetTemplate', () => {
     expect(r.skipped).toBe(1);
     expect(r.rows[0]).toMatchObject({ line_code: 'L01', target: 30000, work_days: 21 });
     expect(r.rows[0]?.note?.startsWith("'=")).toBe(true);
+  });
+});
+
+describe('tanggal kerja di impor', () => {
+  const dec = { year: 2026, month: 12 };
+  const iso = (...days: number[]) => days.map((d) => `2026-12-${String(d).padStart(2, '0')}`);
+
+  test('parseWorkDates menerima rentang, daftar, "sd" dan tanggal lengkap', () => {
+    expect(parseWorkDates('1–3, 8, 30-31', dec)).toEqual(iso(1, 2, 3, 8, 30, 31));
+    expect(parseWorkDates('1 sd 3', dec)).toEqual(iso(1, 2, 3));
+    expect(parseWorkDates('1 s/d 2 5', dec)).toEqual(iso(1, 2, 5));
+    expect(parseWorkDates('2026-12-05, 5', dec)).toEqual(iso(5));
+    expect(parseWorkDates('', dec)).toEqual([]);
+  });
+
+  test('parseWorkDates menolak tanggal di luar bulan / hasil ubahan Excel', () => {
+    expect(parseWorkDates('31', { year: 2026, month: 11 })).toMatch(/di luar/);
+    expect(parseWorkDates('2026-11-05', dec)).toMatch(/di luar bulan/);
+    expect(parseWorkDates('01-Mei', dec)).toMatch(/Excel/);
+    expect(parseWorkDates('5-1', dec)).toMatch(/terbalik/);
+  });
+
+  test('kolom tanggal_kerja menentukan work_days; target 0 tanpa tanggal diterima', () => {
+    const r = parseTargetImport('line_code;target;tanggal_kerja\nL01;3000;25–31\nL02;0;', dec);
+    expect(r.errors).toEqual([]);
+    expect(r.rows).toEqual([
+      { row: 2, line_code: 'L01', target: 3000, work_days: 7, work_dates: iso(25, 26, 27, 28, 29, 30, 31) },
+      { row: 3, line_code: 'L02', target: 0 },
+    ]);
+  });
+
+  test('work_days yang bertentangan dengan jumlah tanggal ditolak', () => {
+    const r = parseTargetImport('line_code;target;tanggal_kerja;work_days\nL01;3000;1-5;20', dec);
+    expect(r.rows).toEqual([]);
+    expect(r.errors[0]?.message).toMatch(/tidak sama/);
+  });
+
+  test('template menulis tanggal sebagai rentang dan terbaca ulang sama persis', () => {
+    const csv = buildTargetTemplate([
+      { line_code: 'L01', series: 'GP', target: 3000, work_dates: iso(1, 2, 3, 10), work_days: 4 },
+      { line_code: 'L02', series: 'SY', target: 100, work_days: 20 },
+    ]);
+    expect(csv).toContain('L01;GP;3000;1–3, 10;;');
+    expect(csv).toContain('L02;SY;100;;20;');
+    const r = parseTargetImport(csv, dec);
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0]).toMatchObject({ work_days: 4, work_dates: iso(1, 2, 3, 10) });
+    expect(r.rows[1]).toMatchObject({ work_days: 20 });
+    expect(r.rows[1]?.work_dates).toBeUndefined();
   });
 });
