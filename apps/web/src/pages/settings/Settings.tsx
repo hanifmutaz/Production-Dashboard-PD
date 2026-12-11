@@ -520,6 +520,15 @@ function SourcePreview() {
   );
 }
 
+/** Izin yang membuka tiap tab di Settings ▸ Akses. */
+const ACCESS_PERMISSION: Readonly<Record<string, string>> = {
+  users: 'users.manage',
+  registrations: 'registrations.manage',
+  permissions: 'permissions.view',
+  customRoles: 'roles.manage',
+  devices: 'devices.manage',
+};
+
 export function Settings() {
   const { can, me } = useAuth();
   const global = visibleSites(me).length > 1;
@@ -528,7 +537,7 @@ export function Settings() {
   const { raw } = useConfig();
   const [selected, setSection] = useState('kpi');
   const sections = SETTINGS_SECTIONS.filter(([id]) => {
-    if (id === 'access') return can('users.manage') || can('devices.manage');
+    if (id === 'access') return Object.values(ACCESS_PERMISSION).some((p) => can(p));
     if (id === 'audit') return global && (can('audit.view') || can('config.edit'));
     if (!global && !['master', 'planning', 'calendar'].includes(id)) return false;
     return can('config.view');
@@ -538,13 +547,15 @@ export function Settings() {
     if (!global && section === 'master') return id === 'lines';
     if (section !== 'access') return true;
     if (!global && !central && !['users', 'devices'].includes(id)) return false;
-    return can(id === 'devices' ? 'devices.manage' : 'users.manage');
+    return can(ACCESS_PERMISSION[id] ?? 'users.manage');
   });
   const [group, setGroup] = useState<Record<string, string>>({});
   const lines = useApi<{ line_code: string; series: string; location: string; active: boolean }[]>(
     can('config.view') ? '/api/v3/lines/all' : can('devices.manage') ? '/api/v3/lines' : null,
   );
-  const pendingRegs = useApi<{ pending: number }>((global || central) && can('users.manage') ? '/api/v3/access/registrations/count' : null);
+  const pendingRegs = useApi<{ pending: number }>(
+    (global || central) && can('registrations.manage') ? '/api/v3/access/registrations/count' : null,
+  );
   const pendingCount = pendingRegs.data?.pending ?? 0;
   if (!sections.length) return null;
   const key = groups ? (groups.find(([id]) => id === group[section])?.[0] ?? groups[0]?.[0] ?? section) : section;

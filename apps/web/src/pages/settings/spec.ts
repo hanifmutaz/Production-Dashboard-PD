@@ -263,7 +263,7 @@ export const DEFAULTS: Readonly<Record<string, Record<string, unknown>>> = {
     kioskRefresh: 10,
     kioskLine: '',
     investigation: 'loss',
-    export: 'csv-excel',
+    export: 'xlsx',
   },
 };
 

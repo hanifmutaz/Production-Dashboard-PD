@@ -933,7 +933,10 @@ const PERM_LABEL: Readonly<Record<string, string>> = {
   'export.run': 'Ekspor laporan',
   'config.view': 'Lihat konfigurasi',
   'config.edit': 'Ubah konfigurasi',
-  'users.manage': 'Kelola akun & role',
+  'users.manage': 'Kelola akun',
+  'registrations.manage': 'Pendaftaran (setujui/tolak)',
+  'permissions.view': 'Lihat Hak akses',
+  'roles.manage': 'Kelola Role',
   'devices.manage': 'Kelola perangkat kiosk',
   'audit.view': 'Lihat audit log',
   'sales.view': 'Lihat Sales (harga & omzet)',
@@ -1007,7 +1010,7 @@ export function PermissionsPanel() {
 // ---------- Custom Role (port rolePanel) ----------
 function RoleSettingsAccess({ role }: { readonly role: RoleRec | null }) {
   const has = (p: string) => role?.permissions.includes(p) ?? false;
-  const writePermissions = ['config.edit', 'users.manage', 'devices.manage'];
+  const writePermissions = ['config.edit', 'users.manage', 'registrations.manage', 'permissions.view', 'roles.manage', 'devices.manage'];
   const wasEditor = writePermissions.some(has);
   const [level, setLevel] = useState(wasEditor ? 'edit' : has('config.view') || has('audit.view') ? 'view' : 'none');
   return (
@@ -1036,7 +1039,7 @@ function RoleSettingsAccess({ role }: { readonly role: RoleRec | null }) {
                   name="settingsPermission"
                   value={p}
                   defaultChecked={has(p) || (p === 'config.edit' && !wasEditor)}
-                  disabled={role?.code === 'admin' && p === 'users.manage'}
+                  disabled={role?.code === 'admin' && (p === 'users.manage' || p === 'roles.manage')}
                 />
               </label>
             ))}
@@ -1084,8 +1087,8 @@ export function RolesPanel() {
     if (!label) return setMsg(['Isi nama role.', true]);
     const level = String(f.get('settingsLevel'));
     const settings = f.getAll('settingsPermission').map(String);
-    if (edit?.code === 'admin') settings.push('users.manage');
-    if (level === 'edit' && !settings.some((p) => ['config.edit', 'users.manage', 'devices.manage'].includes(p)))
+    if (edit?.code === 'admin') settings.push('users.manage', 'roles.manage');
+    if (level === 'edit' && !settings.some((p) => !['config.view', 'audit.view'].includes(p)))
       return setMsg(['Pilih bagian Settings yang boleh diubah.', true]);
     if (level !== 'none' && !settings.length) return setMsg(['Pilih bagian Settings yang boleh dilihat.', true]);
     if (settings.length) menus.push('settings');

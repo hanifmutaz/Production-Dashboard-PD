@@ -38,7 +38,7 @@ const colsOf = (ds: ExportDatasetKey): Cols => EXPORT_DATASETS[ds].cols as unkno
 const monthLabel = (p: string): string => `${MON[Number(p.slice(5)) - 1] ?? ''} ${p.slice(0, 4)}`;
 
 export function Export() {
-  const { sites: status } = useConfig();
+  const { sites: status, raw } = useConfig();
   const { me } = useAuth();
   const visible = visibleSites(me);
   const salesAccess = useSalesAccess();
@@ -55,7 +55,10 @@ export function Export() {
   const [lines, setLines] = useState('');
   const [shift, setShift] = useState<'all' | '1' | '2' | '3'>('all');
   const [agg, setAgg] = useState<'day' | 'tot'>('day');
-  const [format, setFormat] = useState<ExportFormatKey>('csv-excel');
+  // Pilihan user di halaman ini; selama belum memilih, ikuti Settings ▸ "Format ekspor default".
+  const [picked, setFormat] = useState<ExportFormatKey | null>(null);
+  const configured = (raw.get('config.display')?.value as { export?: ExportFormatKey } | undefined)?.export;
+  const format: ExportFormatKey = picked ?? configured ?? 'xlsx';
   const [name, setName] = useState('');
   const [columns, setColumns] = useState<string[]>(exportDefaultColumns('line_day'));
   const [limit, setLimit] = useState(8);

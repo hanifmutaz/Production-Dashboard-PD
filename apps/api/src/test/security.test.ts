@@ -132,7 +132,8 @@ describe('otorisasi per role (INV-004)', () => {
       admin.put('/api/v3/access/roles/admin', { name: 'Admin Produksi', version: 1, permissions, menus });
     expect((await save([], [])).status).toBe(403);
     expect((await save(['users.manage'], ['hub'])).status).toBe(403);
-    expect((await save(['users.manage'], ['settings'])).status).toBe(200);
+    expect((await save(['users.manage'], ['settings'])).status).toBe(403);
+    expect((await save(['users.manage', 'roles.manage'], ['settings'])).status).toBe(200);
     expect((await admin.get('/api/v3/access/roles')).status).toBe(200);
   });
 

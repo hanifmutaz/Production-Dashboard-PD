@@ -92,7 +92,12 @@ export function Shell({ route, children }: { readonly route: Route; readonly chi
       ? siteName(route.site)
       : route.page === 'line'
         ? route.line
-        : route.page === 'settings' && !can('config.edit') && !can('users.manage') && !can('devices.manage')
+        : route.page === 'settings' &&
+            !can('config.edit') &&
+            !can('users.manage') &&
+            !can('registrations.manage') &&
+            !can('roles.manage') &&
+            !can('devices.manage')
           ? 'Akses lihat'
           : group;
 

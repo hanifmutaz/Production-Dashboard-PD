@@ -21,22 +21,30 @@ function canManageScope(actor: Principal, scope: readonly string[]): boolean {
   return hasAllLocations(actor.locations) || (scope.length === 1 && actor.locations.includes(scope[0] ?? ''));
 }
 
+/** Pengelola role boleh memberi role apa pun; yang lain hanya role yang izinnya ia miliki juga. */
+const managesRoles = (actor: Principal): boolean => actor.roleCode === 'admin' || actor.permissions.has('roles.manage');
+
 /** Definisi custom role tetap dikelola Hirose; admin lokal hanya dapat menetapkan role bawaan yang tidak lebih tinggi. */
 async function assertAssignableRole(db: Queryable, actor: Principal, roleId: unknown): Promise<void> {
-  if (hasAllLocations(actor.locations)) return;
+  const central = hasAllLocations(actor.locations);
+  if (central && managesRoles(actor)) return;
   const role = (await db.query('SELECT is_builtin FROM roles WHERE id = $1', [roleId])).rows[0];
   const perms = await db.query('SELECT permission FROM role_permissions WHERE role_id = $1', [roleId]);
-  if (role?.['is_builtin'] !== true || perms.rows.some((p) => !actor.permissions.has(String(p['permission']) as Permission)))
-    throw forbidden('Role di luar cakupan admin lokasi');
+  if ((!central && role?.['is_builtin'] !== true) || perms.rows.some((p) => !actor.permissions.has(String(p['permission']) as Permission)))
+    throw forbidden(central ? 'Role melebihi hak akses akun Anda' : 'Role di luar cakupan admin lokasi');
 }
 
 export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Router {
   const r = Router();
   const manageUsers = requirePermission('users.manage');
   const manageDevices = requirePermission('devices.manage');
+  const manageRegistrations = requirePermission('registrations.manage');
+  const manageRoles = requirePermission('roles.manage');
+  // Daftar role dipakai tab Akun, Pendaftaran, Hak akses, dan Kelola Role.
+  const readRoles = requirePermission('users.manage', 'registrations.manage', 'permissions.view', 'roles.manage');
 
   // ---- Roles (bawaan + Custom Role) ----
-  r.get('/roles', manageUsers, async (req, res, next) => {
+  r.get('/roles', readRoles, async (req, res, next) => {
     try {
       const { rows } = await pool.query(`SELECT id, code, name, is_builtin, version FROM roles ORDER BY id`);
       const perms = await pool.query(`SELECT role_id, permission FROM role_permissions`);
@@ -64,7 +72,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
     }
   });
 
-  r.put('/roles/:code', manageUsers, requireCentralScope, async (req, res, next) => {
+  r.put('/roles/:code', manageRoles, requireCentralScope, async (req, res, next) => {
     try {
       const code = parseInput(z.string().regex(/^[a-z0-9_-]{2,40}$/), req.params['code']);
       const b = parseInput(
@@ -80,8 +88,20 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
         const existing = (await tx.query(`SELECT id, is_builtin, version FROM roles WHERE code = $1`, [code])).rows[0];
         if (existing?.['is_builtin'] === true && code === 'admin') {
           if (principalOf(req).roleCode !== 'admin') throw forbidden('Hanya Admin dapat mengubah role Admin');
-          if (!b.permissions.includes('users.manage') || (b.menus.length && !b.menus.includes('settings')))
+          if (
+            !b.permissions.includes('users.manage') ||
+            !b.permissions.includes('roles.manage') ||
+            (b.menus.length && !b.menus.includes('settings'))
+          )
             throw forbidden('Admin harus tetap dapat mengelola role melalui Settings');
+        }
+        const actor = principalOf(req);
+        if (actor.roleCode !== 'admin') {
+          const current = existing
+            ? (await tx.query(`SELECT permission FROM role_permissions WHERE role_id = $1`, [existing['id']])).rows
+            : [];
+          if ([...b.permissions, ...current.map((p) => String(p['permission']) as Permission)].some((p) => !actor.permissions.has(p)))
+            throw forbidden('Tidak boleh mengelola izin melebihi milik akun Anda');
         }
         let id: number;
         if (!existing) {
@@ -109,7 +129,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
     }
   });
 
-  r.delete('/roles/:code', manageUsers, requireCentralScope, async (req, res, next) => {
+  r.delete('/roles/:code', manageRoles, requireCentralScope, async (req, res, next) => {
     try {
       const code = parseInput(z.string().regex(/^[a-z0-9_-]{2,40}$/), req.params['code']);
       await withTransaction(pool, async (tx) => {
@@ -208,7 +228,8 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
       if (b.locations && !canManageScope(actor, b.locations)) throw forbidden();
       const hash = b.password ? await AuthService.hashPassword(b.password) : null;
       await withTransaction(pool, async (tx) => {
-        if (!hasAllLocations(actor.locations)) {
+        // Mencegah reset password / ubah akun yang hak aksesnya lebih tinggi dari pelaku.
+        if (!hasAllLocations(actor.locations) || (!managesRoles(actor) && actor.id !== id)) {
           const target = (await tx.query('SELECT role_id FROM users WHERE id = $1 FOR UPDATE', [id])).rows[0];
           const scope = await tx.query('SELECT location FROM user_site_scope WHERE user_id = $1', [id]);
           if (
@@ -262,7 +283,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
   });
 
   // ---- Pendaftaran mandiri: antrean approval ----
-  r.get('/registrations', manageUsers, requireCentralScope, async (req, res, next) => {
+  r.get('/registrations', manageRegistrations, requireCentralScope, async (req, res, next) => {
     try {
       const q = parseInput(z.object({ status: z.enum(['pending', 'rejected']).default('pending') }), req.query);
       const { rows } = await pool.query(
@@ -276,7 +297,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
     }
   });
 
-  r.get('/registrations/count', manageUsers, requireCentralScope, async (_req, res, next) => {
+  r.get('/registrations/count', manageRegistrations, requireCentralScope, async (_req, res, next) => {
     try {
       const { rows } = await pool.query(`SELECT count(*) AS n FROM users WHERE status = 'pending'`);
       res.json({ data: { pending: Number(rows[0]?.['n'] ?? 0) }, status: 'ok' });
@@ -287,7 +308,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
 
   const STALE_REGISTRATION = 'Pendaftaran sudah diproses atau berubah. Muat ulang lalu coba lagi.';
 
-  r.post('/registrations/:id/approve', manageUsers, requireCentralScope, async (req, res, next) => {
+  r.post('/registrations/:id/approve', manageRegistrations, requireCentralScope, async (req, res, next) => {
     try {
       const id = parseInput(z.coerce.number().int().positive(), req.params['id']);
       const b = parseInput(z.object({ role: z.string().min(1), locations: locationScope, version: z.number().int().positive() }), req.body);
@@ -316,7 +337,7 @@ export function accessRoutes(pool: DbPool, opts: { pairingTtlMin: number }): Rou
     }
   });
 
-  r.post('/registrations/:id/reject', manageUsers, requireCentralScope, async (req, res, next) => {
+  r.post('/registrations/:id/reject', manageRegistrations, requireCentralScope, async (req, res, next) => {
     try {
       const id = parseInput(z.coerce.number().int().positive(), req.params['id']);
       const b = parseInput(z.object({ note: z.string().trim().max(300).optional(), version: z.number().int().positive() }), req.body);

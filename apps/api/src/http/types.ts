@@ -11,6 +11,9 @@ export type Permission =
   | 'config.view'
   | 'config.edit'
   | 'users.manage'
+  | 'registrations.manage'
+  | 'permissions.view'
+  | 'roles.manage'
   | 'devices.manage'
   | 'audit.view'
   | 'sales.view'
@@ -26,6 +29,9 @@ export const ALL_PERMISSIONS: readonly Permission[] = [
   'config.view',
   'config.edit',
   'users.manage',
+  'registrations.manage',
+  'permissions.view',
+  'roles.manage',
   'devices.manage',
   'audit.view',
   'sales.view',
