@@ -186,6 +186,7 @@ export function ConfirmDialog({
 /** UI-only formatting. Raw data and exports retain original numeric precision. */
 export function displayOneDecimal(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'number' && Number.isInteger(value)) return new Intl.NumberFormat('id-ID').format(value);
   if (typeof value === 'number')
     return Number.isFinite(value)
       ? new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value)

@@ -2,7 +2,7 @@ import { RouteLink } from '../../../components/RouteLink';
 import type { ReactNode } from 'react';
 import type { CycleTimeSlot, RejectItem } from '@v3/shared';
 import type { MonitoringPatch, MonitoringState, MRow, Report, StopEvent } from '../types';
-import { computeLossStats, cycleTimeByShift, filterEventsByShift, fmt, signed, sumOf } from '../utils/calculations';
+import { computeLossStats, cycleTimeByShift, filterEventsByShift, fmtDecimal as fmt, signedDecimal as signed, sumOf } from '../utils/calculations';
 import { RejectBreakdown } from './RejectBreakdown';
 
 interface Props {

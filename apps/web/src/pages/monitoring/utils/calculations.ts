@@ -6,13 +6,20 @@ import type { LossMetric, MonitoringState, MRow, Report, StopEvent } from '../ty
 
 // ── Format angka ────────────────────────────────────────────────────────────
 
+const pcsFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const numberFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
 export const oneDecimal = new Intl.NumberFormat('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const compactNumber = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 });
 
+/** Untuk pcs dan hitungan: selalu bilangan bulat (target harian = bulanan / hari kerja bisa pecahan). */
 export const fmt = (x: number | null | undefined): string =>
+  x === null || x === undefined ? '—' : pcsFormat.format(Math.abs(x) < 0.5 ? 0 : x);
+export const signed = (x: number | null): string => (x !== null && x >= 0.5 ? `+${fmt(x)}` : fmt(x));
+
+/** Untuk menit, detik, dan persen yang memang boleh desimal. */
+export const fmtDecimal = (x: number | null | undefined): string =>
   x === null || x === undefined ? '—' : numberFormat.format(Math.abs(x) < 0.000001 ? 0 : x);
-export const signed = (x: number | null): string => (x !== null && x > 0 ? `+${fmt(x)}` : fmt(x));
+export const signedDecimal = (x: number | null): string => (x !== null && x > 0 ? `+${fmtDecimal(x)}` : fmtDecimal(x));
 export const grade = (x: number | null): string => (x === null ? '' : x < -0.000001 ? 'neg' : x > 0.000001 ? 'pos' : '');
 export const pct = (a: number | null, t: number | null): string =>
   t !== null && t > 0 && a !== null ? `${oneDecimal.format((a / t) * 100)}%` : '—';
