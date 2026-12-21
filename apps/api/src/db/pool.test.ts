@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { describe, expect, it } from 'vitest';
-import { createDashboardPool, dashboardTypes, parseNumeric } from './pool.js';
+import { createConmasPool } from './conmas.js';
+import { createDashboardPool, dashboardTypes, DB_CONNECT_TIMEOUT_MS, parseNumeric } from './pool.js';
 
 describe('pool dashboard: NUMERIC → number', () => {
   it('parser mengubah string numeric menjadi number', () => {
@@ -29,6 +30,19 @@ describe('pool dashboard: NUMERIC → number', () => {
       expect(pg.types.getTypeParser(1700)('1')).toBe('1');
     } finally {
       await pool.end();
+    }
+  });
+
+  it('kedua pool memakai batas tunggu koneksi 30 detik (startup tidak menggantung tanpa error)', async () => {
+    expect(DB_CONNECT_TIMEOUT_MS).toBe(30_000);
+    for (const make of [createDashboardPool, createConmasPool]) {
+      const pool = make('postgres://u:p@localhost:5432/x');
+      try {
+        const opts = (pool as unknown as { options: { connectionTimeoutMillis?: number } }).options;
+        expect(opts.connectionTimeoutMillis).toBe(DB_CONNECT_TIMEOUT_MS);
+      } finally {
+        await pool.end();
+      }
     }
   });
 

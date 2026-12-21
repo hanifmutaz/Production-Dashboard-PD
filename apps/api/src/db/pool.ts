@@ -21,6 +21,14 @@ export interface DbPool extends Queryable {
   end(): Promise<void>;
 }
 
+/**
+ * Batas tunggu koneksi baru dari pool. node-postgres tidak punya batas ini secara bawaan, sehingga pada host yang
+ * sedang sibuk (cold start, antrean disk) proses bisa menggantung tanpa error dan retry Scheduled Task tidak terpicu.
+ * Dengan batas ini koneksi yang tak kunjung tersambung gagal dengan error jelas; saat startup, server.ts keluar
+ * dengan kode 1 sehingga task dapat dijalankan ulang.
+ */
+export const DB_CONNECT_TIMEOUT_MS = 30_000;
+
 const NUMERIC_OID = 1700;
 
 /** Parser NUMERIC → number. Nilai non-finite dikembalikan apa adanya (string) agar tidak jadi NaN diam-diam. */
@@ -41,7 +49,12 @@ export const dashboardTypes = {
 };
 
 export function createDashboardPool(connectionString: string): DbPool {
-  return new pg.Pool({ connectionString, max: 10, types: dashboardTypes }) as unknown as DbPool;
+  return new pg.Pool({
+    connectionString,
+    max: 10,
+    types: dashboardTypes,
+    connectionTimeoutMillis: DB_CONNECT_TIMEOUT_MS,
+  }) as unknown as DbPool;
 }
 
 /** Transaksi pendek; tidak boleh ada panggilan jaringan lain di dalam fn. */

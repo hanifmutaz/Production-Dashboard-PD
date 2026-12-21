@@ -10,6 +10,10 @@ describe('env schema', () => {
     expect(env.DB_VIEW_NAME).toBe('view_report_25415');
     expect(shiftConfigFromEnv(env)).toMatchObject({ shift2EndHourFriday: 17, lineNotRunningThresholdMin: 90, lineStartGraceMin: 90 });
   });
+  it('HOST: default kosong (semua interface); nilai diisi dipertahankan tanpa spasi', () => {
+    expect(loadEnv({ ...base }).HOST).toBe('');
+    expect(loadEnv({ ...base, HOST: ' 127.0.0.1 ' }).HOST).toBe('127.0.0.1');
+  });
   it('gagal cepat dengan pesan jelas', () => {
     expect(() => loadEnv({})).toThrow(/CONMAS_DATABASE_URL/);
     expect(() => loadEnv({ ...base, SUBCONT_ENABLED: 'true' })).toThrow(/SYNC_KEY_SGP/);

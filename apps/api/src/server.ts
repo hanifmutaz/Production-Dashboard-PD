@@ -40,7 +40,10 @@ async function main(): Promise<void> {
     logger,
     ...(env.WEB_DIST_DIR ? { webDistDir: env.WEB_DIST_DIR } : {}),
   });
-  const server = app.listen(env.PORT, () => logger.info({ port: env.PORT }, 'Dashboard V3 API berjalan'));
+  const onListening = (): void => {
+    logger.info({ port: env.PORT, host: env.HOST || 'all-interfaces' }, 'Dashboard V3 API berjalan');
+  };
+  const server = env.HOST ? app.listen(env.PORT, env.HOST, onListening) : app.listen(env.PORT, onListening);
   const shutdown = (): void => {
     server.close(() => {
       void Promise.allSettled([conmasPool.end(), dashboard.end()]).then(() => process.exit(0));

@@ -13,6 +13,8 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    /** Alamat bind. Kosong = semua interface (perilaku lama). Isi 127.0.0.1 bila hanya diakses lewat tunnel/proxy lokal. */
+    HOST: z.string().trim().default(''),
     LOG_LEVEL: z.preprocess((v) => (typeof v === 'string' ? v.toLowerCase() : v), z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info')),
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
     CORS_ORIGIN: z.string().default(''),
