@@ -221,9 +221,10 @@ export function Executive() {
     sumOf(comparable, (r) => r.monthly),
   );
   const comparableRunning = rows.filter((r) => r.actual !== null && r.running !== null);
-  const runningActual = sumOf(comparableRunning, (r) => r.actual);
-  const runningPlan = sumOf(comparableRunning, (r) => r.running);
-  const runningPct = ratio(runningActual, runningPlan);
+  const runningPct = ratio(
+    sumOf(comparableRunning, (r) => r.actual),
+    sumOf(comparableRunning, (r) => r.running),
+  );
   const scale = Math.max(
     105,
     Math.ceil(Math.max(0, monthlyPct ?? 0, runningPct ?? 0, ...rows.flatMap((r) => [r.monthlyPct ?? 0, r.runningPct ?? 0])) / 5) * 5 + 5,
@@ -273,7 +274,6 @@ export function Executive() {
       actual: 0,
     });
   const columns = ['Lokasi', 'Actual Harian', 'Actual Kumulatif', 'Target Bulanan', 'Target Kumulatif', 'Pencapaian Actual'];
-  const band = achievementBand(monthlyPct);
 
   return (
     <div className="page">
@@ -282,24 +282,22 @@ export function Executive() {
         <section className="exec-summary" aria-label={multi ? 'Ringkasan seluruh lokasi' : 'Ringkasan produksi'}>
           <div className="exec-spotlight">
             <h2>{multi ? 'Total Achievement' : 'Production Achievement'}</h2>
-            <div className="exec-status metric-inline">
-              <strong className="exec-spotlight-value">{pct(monthlyPct)}</strong>{' '}
-              <AchievementCaption band={band} label={achievementLabel(monthlyPct)} />
-            </div>
-            {progress(monthlyPct)}
-            <p>Actual / Target Bulanan</p>
-            <div className="exec-spotlight-running">
-              <h3>Kumulatif berjalan</h3>
-              <div className="exec-status metric-inline">
-                <strong className="exec-running-value">{pct(runningPct)}</strong>{' '}
-                <AchievementCaption band={achievementBand(runningPct)} label={achievementLabel(runningPct)} />
-              </div>
-              {progress(runningPct)}
-              <p>
-                {runningActual === null || runningPlan === null
-                  ? 'Plan berjalan belum tersedia'
-                  : `Actual ${fmt(runningActual)} / Plan s/d sekarang ${fmt(Math.round(runningPlan))} pcs`}
-              </p>
+            <div className="exec-spotlight-cols">
+              {(
+                [
+                  ['Bulanan', monthlyPct],
+                  ['Kumulatif Berjalan', runningPct],
+                ] as const
+              ).map(([label, value]) => (
+                <div key={label}>
+                  <h3>{label}</h3>
+                  <strong className="exec-spotlight-value">{pct(value)}</strong>
+                  <div className="exec-status">
+                    <AchievementCaption band={achievementBand(value)} label={achievementLabel(value)} />
+                  </div>
+                  {progress(value)}
+                </div>
+              ))}
             </div>
           </div>
           <dl className="exec-stats">

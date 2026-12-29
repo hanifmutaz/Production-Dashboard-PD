@@ -1406,9 +1406,6 @@ body :is(.hub-trend-tick,.bar-value,.hub-trend-tooltip-row b,svg text){font-fami
 }
 
 /* Kumulatif berjalan di Executive + persentase stoptime */
-.exec-spotlight-running{display:grid;gap:4px;margin-top:8px;padding-top:12px;border-top:1px solid #38506d}
-.exec-spotlight-running h3{font-size:13px;font-weight:650;color:#cfddf0}
-.exec-running-value{font-size:clamp(24px,2.6vw,34px);line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
 .m4.m4-pct,.master-loss-stack .m4.m4-pct{grid-template-columns:59px minmax(0,1fr) 112px}
 .m4-pct small{color:var(--dim);font-weight:600}
 .m4-pct small{display:inline-block;min-width:46px;margin-left:4px}
@@ -1423,3 +1420,36 @@ body :is(.hub-trend-tick,.bar-value,.hub-trend-tooltip-row b,svg text){font-fami
 .hub-stop-row .tk{height:8px;border-radius:4px;background:var(--bg);overflow:hidden}
 .hub-stop-row[aria-pressed="true"] .tk{background:var(--pan)}
 .hub-stop-row b,.hub-stop-row small{text-align:right;font-variant-numeric:tabular-nums}
+
+/* Executive ringkas: dua angka berdampingan, jarak rapat, menyesuaikan lebar iPad (HP memakai aturan ≤660px) */
+.exec-spotlight{display:flex;flex-direction:column;justify-content:center;gap:10px;padding:14px 18px}
+.exec-spotlight-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.exec-spotlight-cols>div{display:grid;gap:5px;align-content:start;min-width:0}
+.exec-spotlight-cols>div+div{border-left:1px solid #38506d;margin-left:16px;padding-left:16px}
+.exec-spotlight-cols h3{margin:0;font-size:13px;font-weight:650;color:#cfddf0}
+body .exec-spotlight .exec-spotlight-value{font-size:clamp(30px,3vw,52px);line-height:1.05}
+@media(min-width:661px){
+.exec-summary{grid-template-columns:minmax(340px,1fr) minmax(0,1.9fr);gap:10px;margin-bottom:10px}
+.exec-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.exec-stats>div{padding:10px 14px}
+.exec-panel-head{padding:10px 16px}
+.exec-panel-head h2{font-size:19px}
+.exec-locations th,.exec-locations td{padding-block:8px}
+.exec-locations thead th{padding-block:7px}
+.exec-board .exec-table-key{padding-block:5px}
+.exec-achievement-key{padding-bottom:8px}
+}
+@media(min-width:661px) and (max-width:1179px){
+  .exec-summary{grid-template-columns:minmax(0,1fr)}
+  .exec-locations th,.exec-locations td{padding-inline:8px}
+  .exec-locations tr>:nth-child(6){min-width:150px}
+  .exec-row-progress{grid-template-columns:minmax(0,1fr) auto;gap:2px 6px}
+  .exec-row-progress .exec-track{grid-row:2;grid-column:1/-1}
+  .exec-row-progress strong{grid-row:1;grid-column:2}
+}
+@media(max-width:420px){
+  .exec-spotlight-cols>div+div{margin-left:10px;padding-left:10px}
+}
+@media(max-width:660px){
+  .exec-locations .exec-location-row>td{height:auto;white-space:normal}
+}
