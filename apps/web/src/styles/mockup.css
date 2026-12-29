@@ -1453,3 +1453,29 @@ body .exec-spotlight .exec-spotlight-value{font-size:clamp(30px,3vw,52px);line-h
 @media(max-width:660px){
   .exec-locations .exec-location-row>td{height:auto;white-space:normal}
 }
+/* Keseimbangan Executive: dua kolom mengisi penuh kartu, angka ikut lebar kartu, kolom tabel sejajar */
+.exec-spotlight{container-type:inline-size;align-items:stretch}
+.exec-spotlight-cols{width:100%;text-align:center}
+.exec-spotlight-cols>div{justify-items:center}
+.exec-spotlight-cols .exec-track{justify-self:stretch}
+body .exec-spotlight .exec-spotlight-value{font-size:clamp(28px,11cqi,60px)}
+@media(min-width:661px){
+  .exec-locations tr>:nth-child(2),.exec-locations tr>:nth-child(3){text-align:right}
+  .exec-locations thead tr>:nth-child(4),.exec-locations thead tr>:nth-child(5){text-align:left}
+  .exec-locations tbody td:nth-child(3){padding-inline-end:28px}
+  .exec-locations thead th:nth-child(3){padding-inline-end:28px}
+  .exec-row-progress{grid-template-columns:68px minmax(24px,1fr) 62px}
+}
+@media(min-width:1180px){
+  .exec-summary{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+  .exec-locations{table-layout:fixed}
+  .exec-locations thead th:nth-child(1){width:17%}
+  .exec-locations thead th:nth-child(2),.exec-locations thead th:nth-child(3){width:12%}
+  .exec-locations thead th:nth-child(4),.exec-locations thead th:nth-child(5){width:17%}
+  .exec-locations thead th:nth-child(6){width:25%}
+}
+@media(min-width:661px) and (max-width:1179px){
+  .exec-row-progress{grid-template-columns:minmax(0,1fr) auto}
+}
+/* Di bawah 1360px kartu achievement terlalu sempit untuk berbagi baris dengan KPI */
+@media(min-width:661px) and (max-width:1359px){.exec-summary{grid-template-columns:minmax(0,1fr)}}
