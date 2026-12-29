@@ -1,10 +1,22 @@
 import { RouteLink } from '../components/RouteLink';
 import { KpiLabel, Skeleton, EmptyState, displayOneDecimal } from '../components/DashboardUI';
-import { productionKpi, stoptimePct } from '@v3/shared';
+import { productionKpi } from '@v3/shared';
 // Port masterView/masterTrend/masterLineTable mockup → data API (summary, trend, line-metrics).
 import { useState, type ReactNode } from 'react';
 import type { LineDayMetrics, LineStatus, SummaryTotals } from '@v3/shared';
-import { AchievementValue, Chp, LocTabs, M4, PageLead, SiteLegend, Soon, Tcard, useBand, type SiteCount } from '../components/common';
+import {
+  AchievementValue,
+  Chp,
+  LocTabs,
+  M4,
+  PageLead,
+  SiteLegend,
+  Soon,
+  Tcard,
+  shareText,
+  useBand,
+  type SiteCount,
+} from '../components/common';
 import { HubTrend, outputSeries } from '../components/HubTrend';
 import { achievementLabel } from '../lib/achievement';
 import { useAuth } from '../lib/auth';
@@ -32,25 +44,18 @@ interface Current {
 }
 
 const pctOf = (a: number, p: number): number | null => (p > 0 ? (a / p) * 100 : null);
-const stopPctText = (basis: SummaryTotals['basis']): string => {
-  const value = basis ? stoptimePct(basis) : null;
-  return value === null ? '—' : `${P(value)}%`;
-};
-
 function Stat({
   label,
   value,
   unit,
   tone,
   href,
-  note,
 }: {
   readonly label: string;
   readonly value: ReactNode;
   readonly unit?: string;
   readonly tone?: string;
   readonly href?: string | undefined;
-  readonly note?: string | undefined;
 }) {
   const inner = (
     <>
@@ -66,7 +71,6 @@ function Stat({
           </>
         ) : null}
       </strong>
-      {note ? <span className="master-stat-note">{note}</span> : null}
     </>
   );
   return href ? (
@@ -139,6 +143,7 @@ function LineTable({
   const [flt, setFlt] = useState('all');
   const [sort, setSort] = useState('def');
   const band = useBand();
+  const totalStop = rows.reduce((a, r) => a + r.stoptime, 0);
   const list = rows
     .map((r) => ({ ...r, run: status.get(r.line) ?? r.reports > 0, b: r.bekidoritsu }))
     .filter((x) => {
@@ -231,7 +236,7 @@ function LineTable({
                   </td>
                   <td>{x.reject}</td>
                   <td>{fmt(x.stoptime)} m</td>
-                  <td>{stopPctText(x.basis)}</td>
+                  <td>{shareText(x.stoptime, totalStop)}</td>
                 </tr>
               ))
             ) : (
@@ -312,6 +317,7 @@ export function Master({ site }: { readonly site: string }) {
     [<span style={{ color: 'var(--dim)' }}>Belum ada data</span>, ...Array<string>(n - 1).fill('—')],
   ];
   const active = rows.filter((r) => r.reports > 0);
+  const dayStop = rows.reduce((a, r) => a + r.stoptime, 0);
   const outputRows = active
     .filter((r) => r.plan > 0)
     .sort((a, b) => (pctOf(a.actual, a.plan) ?? 0) - (pctOf(b.actual, b.plan) ?? 0))
@@ -329,13 +335,13 @@ export function Master({ site }: { readonly site: string }) {
     .map((r) => [
       link(r.line),
       <b className="bad">{fmt(r.stoptime)} m</b>,
-      stopPctText(r.basis),
+      shareText(r.stoptime, dayStop),
       `${fmt(r.stoptime_4m[0])} m`,
       `${fmt(r.stoptime_4m[2])} m`,
       `${fmt(r.stoptime_4m[3])} m`,
       `${fmt(r.stoptime_4m[1])} m`,
     ]);
-  const lossPanel = (title: string, values: readonly number[], shiftMin: number | undefined): ReactNode => (
+  const lossPanel = (title: string, values: readonly number[], total: number): ReactNode => (
     <section className="card">
       <div className="master-loss-head">
         <h2>{title}</h2>
@@ -344,7 +350,7 @@ export function Master({ site }: { readonly site: string }) {
           Detail
         </RouteLink>
       </div>
-      <M4 values={values} base={shiftMin} />
+      <M4 values={values} total={total} />
     </section>
   );
   const stepMonth = (n: number): void => {
@@ -384,14 +390,7 @@ export function Master({ site }: { readonly site: string }) {
             <Stat label="Output plan" value={m ? fmt(m.output_plan) : '—'} unit="pcs" />
             <Stat label="Total qty reject" value={m ? fmt(m.qty_reject) : '—'} unit="pcs" tone="caution" />
             <Stat label="Total reject ppm" value={m?.reject_ppm !== null && m ? fmt(m.reject_ppm ?? 0) : '—'} unit="ppm" tone="caution" />
-            <Stat
-              label="Total stop time"
-              value={m ? fmt(m.stoptime_total) : '—'}
-              unit="menit"
-              note={m ? `${stopPctText(m.basis)} dari waktu shift` : undefined}
-              tone="loss"
-              href={stopHref}
-            />
+            <Stat label="Total stop time" value={m ? fmt(m.stoptime_total) : '—'} unit="menit" tone="loss" href={stopHref} />
             {(['availability', 'performance', 'quality', 'oee', 'sogo', 'shugyo', 'kikai'] as const).map((key) => (
               <Stat key={key} label={key.toUpperCase()} value={monthlyKpi ? P(monthlyKpi[key]) : '—'} unit="%" />
             ))}
@@ -437,8 +436,8 @@ export function Master({ site }: { readonly site: string }) {
             />
           </section>
           <div className="master-loss-stack">
-            {lossPanel('Stoptime 4M — Bulanan', m?.stoptime_4m ?? [0, 0, 0, 0, 0], m?.basis?.shiftMin)}
-            {lossPanel('Stoptime 4M — Harian', d?.stoptime_4m ?? [0, 0, 0, 0, 0], d?.basis?.shiftMin)}
+            {lossPanel('Stoptime 4M — Bulanan', m?.stoptime_4m ?? [0, 0, 0, 0, 0], m?.stoptime_total ?? 0)}
+            {lossPanel('Stoptime 4M — Harian', d?.stoptime_4m ?? [0, 0, 0, 0, 0], d?.stoptime_total ?? 0)}
           </div>
         </div>
         <section aria-label="Ranking Line Harian">
@@ -470,14 +469,7 @@ export function Master({ site }: { readonly site: string }) {
             <Stat label="Pencapaian output" value={dayPct === null ? '—' : `${P(dayPct)}%`} tone={band(dayPct)} />
             <Stat label="Overall OEE" value={d?.oee === null || !d ? '—' : `${P(d.oee)}%`} tone={band(oeeRatio)} />
             <Stat label="Line aktif" value={`${active.length} / ${rows.length}`} tone="caution" />
-            <Stat
-              label="Total stop time"
-              value={d ? fmt(d.stoptime_total) : '—'}
-              unit="menit"
-              note={d ? `${stopPctText(d.basis)} dari waktu shift` : undefined}
-              tone="loss"
-              href={stopHref}
-            />
+            <Stat label="Total stop time" value={d ? fmt(d.stoptime_total) : '—'} unit="menit" tone="loss" href={stopHref} />
           </div>
         </section>
         <div className="master-target-note">

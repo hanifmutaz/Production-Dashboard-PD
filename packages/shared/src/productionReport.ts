@@ -51,8 +51,3 @@ export function productionKpi(b: ProductionBasis) {
     kikai: pct(b.runMin, b.dayMin - b.noOrderMin - b.stopMin),
   };
 }
-
-/** % stoptime = menit stoptime ÷ menit shift (480/420 per report), dasar yang sama dengan shiftAvailability. */
-export function stoptimePct(b: Pick<ProductionBasis, 'stopMin' | 'shiftMin'>): number | null {
-  return b.shiftMin > 0 ? (100 * b.stopMin) / b.shiftMin : null;
-}

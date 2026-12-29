@@ -1,13 +1,14 @@
 import { RouteLink } from '../components/RouteLink';
 import { Skeleton } from '../components/DashboardUI';
-import { combineProduction, productionKpi, stoptimePct } from '@v3/shared';
+import { combineProduction, productionKpi } from '@v3/shared';
 // Port V.hub + hubDaily/hubMonthly/hubK/hubT/hubLocationCharts mockup → data API.
 import { useState, type ReactNode } from 'react';
 import type { SummaryTotals } from '@v3/shared';
-import { AchievementValue, Chp, Kp2, Lgd, PageLead, Sec, SiteLegend, useBand } from '../components/common';
+import { AchievementValue, Chp, Kp2, Lgd, PageLead, Sec, SiteLegend, M4, shareText, useBand } from '../components/common';
 import { HubTrend, outputSeries } from '../components/HubTrend';
 import { DayPicker, RangePicker, rangeLabel } from '../components/Picker';
 import { achievementLabel } from '../lib/achievement';
+import { Icon } from '../lib/icons';
 import { useAuth } from '../lib/auth';
 import { addD, dayList, MIN_D, presetRange, type Range } from '../lib/dates';
 import { fd, fmt, P } from '../lib/format';
@@ -29,11 +30,6 @@ interface Row {
 
 const pctOf = (a: number, p: number): number | null => (p > 0 ? (a / p) * 100 : null);
 
-const stopPctText = (s: Summary | null): string => {
-  const value = s?.basis ? stoptimePct(s.basis) : null;
-  return value === null ? '—' : `${P(value)}%`;
-};
-
 function HubKpis({ rows }: { readonly rows: readonly Row[] }) {
   const band = useBand();
   const matched = rows.filter((r) => r.s);
@@ -44,9 +40,7 @@ function HubKpis({ rows }: { readonly rows: readonly Row[] }) {
   const rej = sum((s) => s.qty_reject);
   const ppm = actual > 0 ? Math.round((rej / actual) * 1e6) : null;
   const bases = matched.flatMap((r) => r.s?.basis ?? []);
-  const combined = combineProduction(bases);
-  const rates = productionKpi(combined);
-  const stopPct = stoptimePct(combined);
+  const rates = productionKpi(combineProduction(bases));
   const has = matched.length > 0;
   return (
     <div className="kpis hub-kpis">
@@ -56,19 +50,17 @@ function HubKpis({ rows }: { readonly rows: readonly Row[] }) {
       {(['sogo', 'shugyo', 'kikai'] as const).map((key) => (
         <Kp2 key={key} l={key.toUpperCase()} v={bases.length ? P(rates[key]) + '%' : '—'} d="" tone="" />
       ))}
-      <Kp2
-        l="Total stoptime"
-        v={has ? `${fmt(sum((s) => s.stoptime_total))} m` : '—'}
-        d={stopPct === null ? '' : `${P(stopPct)}% waktu shift`}
-        tone=""
-      />
+      <Kp2 l="Total stoptime" v={has ? `${fmt(sum((s) => s.stoptime_total))} m` : '—'} d="gabungan lokasi" tone="" />
       <Kp2 l="Reject ppm" v={<AchievementValue value={ppm} metric="ppm" />} d="gabungan lokasi" tone="" />
       <Kp2 l="Deviasi (Plan − Actual)" v={has ? fmt(plan - actual) : '—'} d="pcs" tone={band(pct)} />
     </div>
   );
 }
 
+const stopTotal = (rows: readonly Row[]): number => rows.reduce((a, r) => a + (r.s?.stoptime_total ?? 0), 0);
+
 function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: boolean }) {
+  const allStop = stopTotal(rows);
   const head = [
     'Lokasi',
     'Status koneksi',
@@ -119,7 +111,7 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
             s ? fmt(s.qty_reject) : '—',
             <AchievementValue value={s?.reject_ppm ?? null} metric="ppm" />,
             s ? `${fmt(s.stoptime_total)} m` : '—',
-            stopPctText(s),
+            s ? shareText(s.stoptime_total, allStop) : '—',
             <AchievementValue value={s?.oee ?? null} metric="oee" />,
           );
           return (
@@ -155,7 +147,6 @@ function LocationCharts({
     </span>
   );
 
-  const maxStop = Math.max(1, ...rows.map((r) => r.s?.stoptime_total ?? 0));
   const multi = rows.length > 1;
   const series = rows.map(({ site }) => outputSeries(site, siteName(site), days, trend[site]?.days ?? []));
   const trendLabel = days.length === 1 ? fd(days[0] ?? '') : rangeLabel({ f: days[0] ?? '', t: days.at(-1) ?? '', p: '' });
@@ -198,20 +189,6 @@ function LocationCharts({
             />
           </section>
           <section className="card">
-            <h2>Stoptime per Lokasi</h2>
-            <div className="sb">{label} · menit dan % waktu shift</div>
-            {rows.map(({ site, s }) => (
-              <div className="hub-comparison" key={site}>
-                <span className="hub-comparison-label">{siteName(site)}</span>
-                {track(s?.stoptime_total ?? 0, maxStop)}
-                <div className="hub-comparison-values">
-                  <strong>{s ? `${fmt(s.stoptime_total)} m` : '—'}</strong>
-                  <small>{stopPctText(s)}</small>
-                </div>
-              </div>
-            ))}
-          </section>
-          <section className="card">
             <h2>Bekidoritsu per Lokasi</h2>
             <div className="sb">{label}</div>
             {rows.map(({ site, s }) => {
@@ -229,6 +206,60 @@ function LocationCharts({
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Stoptime per lokasi (porsi dari total semua lokasi); klik lokasi → breakdown kategorinya. */
+function StopBreakdown({ rows, label }: { readonly rows: readonly Row[]; readonly label: string }) {
+  const [picked, setPicked] = useState('');
+  const current = rows.find((r) => r.site === picked) ?? rows.find((r) => r.s) ?? rows[0];
+  if (!current) return null;
+  const total = stopTotal(rows);
+  const max = Math.max(0, ...rows.map((r) => r.s?.stoptime_total ?? 0));
+  const detail = (
+    <RouteLink className="btn" to={`stoptime-${current.site}`} hideWhenBlocked aria-label={`Detail stoptime ${siteName(current.site)}`}>
+      <Icon name="clock" size={14} />
+      Detail
+    </RouteLink>
+  );
+  return (
+    <div className="hub-stop">
+      <section className="card">
+        <div className="master-loss-head">
+          <h2>Stoptime per Lokasi</h2>
+        </div>
+        <div className="sb">{label} · klik lokasi untuk melihat rinciannya</div>
+        {rows.map(({ site, s }) => {
+          const value = s?.stoptime_total ?? 0;
+          const on = site === current.site;
+          return (
+            <button type="button" className="hub-stop-row" key={site} aria-pressed={on} onClick={() => setPicked(site)}>
+              <span>{siteName(site)}</span>
+              <span className="tk" aria-hidden="true">
+                <i
+                  className={on || (value > 0 && value === max) ? 'is-top' : undefined}
+                  style={{ width: `${(value / (max || 1)) * 100}%` }}
+                ></i>
+              </span>
+              <b>{s ? `${fmt(value)} m` : '—'}</b>
+              <small>{s ? shareText(value, total) : '—'}</small>
+            </button>
+          );
+        })}
+      </section>
+      <section className="card" aria-live="polite">
+        <div className="master-loss-head">
+          <h2>{siteName(current.site)}</h2>
+          {detail}
+        </div>
+        <div className="sb">{label} · porsi tiap kategori</div>
+        {current.s ? (
+          <M4 values={current.s.stoptime_4m ?? [0, 0, 0, 0, 0]} total={current.s.stoptime_total} />
+        ) : (
+          <p className="sb">Belum ada data.</p>
+        )}
+      </section>
     </div>
   );
 }
@@ -383,6 +414,7 @@ export function Hub() {
               <HubKpis rows={rows} />
 
               <LocationCharts rows={rows} days={dayList(trendFrom, end)} trend={trend} label={label} />
+              <StopBreakdown rows={rows} label={label} />
               <div className="card np">
                 <div style={{ padding: '16px 18px 6px' }}>
                   <h2>

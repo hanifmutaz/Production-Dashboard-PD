@@ -147,19 +147,29 @@ export function Tcard({
 
 export const CATS = ['Machine', 'Man', 'Material', 'Method', 'Other'] as const;
 
-/** Bar 4M (menit). Urutan nilai: Machine, Man, Material, Method, Other. */
-export function M4({ values, base }: { readonly values: readonly number[]; readonly base?: number | undefined }) {
-  const mx = Math.max(...values) || 1;
+/** Porsi satu bagian terhadap total stoptime, mis. "47,1%". Total 0 → "0,0%". */
+export const shareText = (value: number, total: number): string => `${P(total > 0 ? (value / total) * 100 : 0)}%`;
+
+/**
+ * Bar 4M (menit). Urutan nilai: Machine, Man, Material, Method, Other.
+ * `total` = total stoptime: bila diisi, tiap kategori diberi porsinya, dan sisa di luar 4M (change point)
+ * tampil sebagai baris sendiri supaya jumlahnya tetap 100%.
+ */
+export function M4({ values, total }: { readonly values: readonly number[]; readonly total?: number | undefined }) {
+  const rows: [string, number][] = CATS.map((c, i) => [c, values[i] ?? 0]);
+  const rest = total === undefined ? 0 : total - rows.reduce((a, [, v]) => a + v, 0);
+  if (rest > 0) rows.push(['Change point', rest]);
+  const mx = Math.max(...rows.map(([, v]) => v)) || 1;
   return (
     <>
-      {CATS.map((c, i) => (
-        <div className={base ? 'm4 m4-pct' : 'm4'} key={c}>
+      {rows.map(([c, v]) => (
+        <div className={total === undefined ? 'm4' : 'm4 m4-pct'} key={c}>
           <span>{c}</span>
           <div className="tk">
-            <i style={{ width: `${((values[i] ?? 0) / mx) * 100}%` }}></i>
+            <i className={v === mx ? 'is-top' : undefined} style={{ width: `${(v / mx) * 100}%` }}></i>
           </div>
           <b style={{ textAlign: 'right' }}>
-            {fmt(values[i] ?? 0)} m{base ? <small> {P(((values[i] ?? 0) / base) * 100)}%</small> : null}
+            {fmt(v)} m{total === undefined ? null : <small> {shareText(v, total)}</small>}
           </b>
         </div>
       ))}
