@@ -1,6 +1,6 @@
 import { RouteLink } from '../components/RouteLink';
 import { Skeleton } from '../components/DashboardUI';
-import { combineProduction, productionKpi } from '@v3/shared';
+import { combineProduction, productionKpi, stoptimePct } from '@v3/shared';
 // Port V.hub + hubDaily/hubMonthly/hubK/hubT/hubLocationCharts mockup → data API.
 import { useState, type ReactNode } from 'react';
 import type { SummaryTotals } from '@v3/shared';
@@ -29,6 +29,11 @@ interface Row {
 
 const pctOf = (a: number, p: number): number | null => (p > 0 ? (a / p) * 100 : null);
 
+const stopPctText = (s: Summary | null): string => {
+  const value = s?.basis ? stoptimePct(s.basis) : null;
+  return value === null ? '—' : `${P(value)}%`;
+};
+
 function HubKpis({ rows }: { readonly rows: readonly Row[] }) {
   const band = useBand();
   const matched = rows.filter((r) => r.s);
@@ -39,7 +44,9 @@ function HubKpis({ rows }: { readonly rows: readonly Row[] }) {
   const rej = sum((s) => s.qty_reject);
   const ppm = actual > 0 ? Math.round((rej / actual) * 1e6) : null;
   const bases = matched.flatMap((r) => r.s?.basis ?? []);
-  const rates = productionKpi(combineProduction(bases));
+  const combined = combineProduction(bases);
+  const rates = productionKpi(combined);
+  const stopPct = stoptimePct(combined);
   const has = matched.length > 0;
   return (
     <div className="kpis hub-kpis">
@@ -49,6 +56,12 @@ function HubKpis({ rows }: { readonly rows: readonly Row[] }) {
       {(['sogo', 'shugyo', 'kikai'] as const).map((key) => (
         <Kp2 key={key} l={key.toUpperCase()} v={bases.length ? P(rates[key]) + '%' : '—'} d="" tone="" />
       ))}
+      <Kp2
+        l="Total stoptime"
+        v={has ? `${fmt(sum((s) => s.stoptime_total))} m` : '—'}
+        d={stopPct === null ? '' : `${P(stopPct)}% waktu shift`}
+        tone=""
+      />
       <Kp2 l="Reject ppm" v={<AchievementValue value={ppm} metric="ppm" />} d="gabungan lokasi" tone="" />
       <Kp2 l="Deviasi (Plan − Actual)" v={has ? fmt(plan - actual) : '—'} d="pcs" tone={band(pct)} />
     </div>
@@ -69,6 +82,7 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
     'Jumlah reject',
     'Reject ppm',
     'Total stoptime',
+    '% Stoptime',
     'OEE',
   ];
   const isNew = (h: string): boolean => /Sogo|Shugyo|ppm/.test(h);
@@ -105,6 +119,7 @@ function HubTable({ rows, day }: { readonly rows: readonly Row[]; readonly day: 
             s ? fmt(s.qty_reject) : '—',
             <AchievementValue value={s?.reject_ppm ?? null} metric="ppm" />,
             s ? `${fmt(s.stoptime_total)} m` : '—',
+            stopPctText(s),
             <AchievementValue value={s?.oee ?? null} metric="oee" />,
           );
           return (
@@ -140,6 +155,7 @@ function LocationCharts({
     </span>
   );
 
+  const maxStop = Math.max(1, ...rows.map((r) => r.s?.stoptime_total ?? 0));
   const multi = rows.length > 1;
   const series = rows.map(({ site }) => outputSeries(site, siteName(site), days, trend[site]?.days ?? []));
   const trendLabel = days.length === 1 ? fd(days[0] ?? '') : rangeLabel({ f: days[0] ?? '', t: days.at(-1) ?? '', p: '' });
@@ -180,6 +196,20 @@ function LocationCharts({
                 ['Actual', 'var(--acc)'],
               ]}
             />
+          </section>
+          <section className="card">
+            <h2>Stoptime per Lokasi</h2>
+            <div className="sb">{label} · menit dan % waktu shift</div>
+            {rows.map(({ site, s }) => (
+              <div className="hub-comparison" key={site}>
+                <span className="hub-comparison-label">{siteName(site)}</span>
+                {track(s?.stoptime_total ?? 0, maxStop)}
+                <div className="hub-comparison-values">
+                  <strong>{s ? `${fmt(s.stoptime_total)} m` : '—'}</strong>
+                  <small>{stopPctText(s)}</small>
+                </div>
+              </div>
+            ))}
           </section>
           <section className="card">
             <h2>Bekidoritsu per Lokasi</h2>

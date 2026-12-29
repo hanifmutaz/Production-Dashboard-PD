@@ -149,6 +149,19 @@ export function Executive() {
     void load();
   }, [load, refreshKey]);
 
+  // Plan kumulatif naik mengikuti jam shift, jadi bulan berjalan dimuat ulang tiap menit.
+  const isCurrentMonth = yr === now.getUTCFullYear() && mo === now.getUTCMonth();
+  useEffect(() => {
+    if (!isCurrentMonth) return undefined;
+    const timer = setInterval(() => {
+      api
+        .get<ApiMonth>(`/api/v3/executive/month?year=${yr}&month=${mo + 1}`)
+        .then((res) => setData(res.data))
+        .catch(() => undefined); // gagal sesaat: angka terakhir tetap ditampilkan
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [isCurrentMonth, yr, mo]);
+
   const years: number[] = [];
   for (let y = 2024; y <= 2028; y += 1) years.push(y);
   const head = (
@@ -207,9 +220,13 @@ export function Executive() {
     sumOf(comparable, (r) => r.actual),
     sumOf(comparable, (r) => r.monthly),
   );
+  const comparableRunning = rows.filter((r) => r.actual !== null && r.running !== null);
+  const runningActual = sumOf(comparableRunning, (r) => r.actual);
+  const runningPlan = sumOf(comparableRunning, (r) => r.running);
+  const runningPct = ratio(runningActual, runningPlan);
   const scale = Math.max(
     105,
-    Math.ceil(Math.max(0, monthlyPct ?? 0, ...rows.flatMap((r) => [r.monthlyPct ?? 0, r.runningPct ?? 0])) / 5) * 5 + 5,
+    Math.ceil(Math.max(0, monthlyPct ?? 0, runningPct ?? 0, ...rows.flatMap((r) => [r.monthlyPct ?? 0, r.runningPct ?? 0])) / 5) * 5 + 5,
   );
   const targetMark = `${((100 / scale) * 100).toFixed(3)}%`;
   const progress = (percent: number | null): ReactNode => {
@@ -271,6 +288,19 @@ export function Executive() {
             </div>
             {progress(monthlyPct)}
             <p>Actual / Target Bulanan</p>
+            <div className="exec-spotlight-running">
+              <h3>Kumulatif berjalan</h3>
+              <div className="exec-status metric-inline">
+                <strong className="exec-running-value">{pct(runningPct)}</strong>{' '}
+                <AchievementCaption band={achievementBand(runningPct)} label={achievementLabel(runningPct)} />
+              </div>
+              {progress(runningPct)}
+              <p>
+                {runningActual === null || runningPlan === null
+                  ? 'Plan berjalan belum tersedia'
+                  : `Actual ${fmt(runningActual)} / Plan s/d sekarang ${fmt(Math.round(runningPlan))} pcs`}
+              </p>
+            </div>
           </div>
           <dl className="exec-stats">
             {stats.map(([label, value, raw]) => (

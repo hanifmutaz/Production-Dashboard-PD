@@ -215,7 +215,7 @@ body.monitoring-meeting .page.monitoring-page{max-width:none}
 .master-monthly{margin-bottom:14px;background:var(--soft)}
 .master-monthly .master-frame-head{margin-bottom:12px}
 .master-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-.master-kpis.daily{grid-template-columns:repeat(4,minmax(0,1fr))}
+.master-kpis.daily{grid-template-columns:repeat(5,minmax(0,1fr))}
 .master-daily{margin-bottom:14px}
 .master-daily .master-frame-head{margin-bottom:8px}
 .master-stat{min-width:0;display:block;padding:12px 14px}
@@ -275,7 +275,7 @@ a.master-stat:hover,a.master-stat:focus-visible{border-color:var(--acc)}
 .master-step .btn{min-width:32px;min-height:32px;padding:0 8px;font-size:17px}
 .master-step .btn:disabled{opacity:.4;cursor:default;background:transparent}
 @container (max-width:960px){
-  .master-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .master-kpis,.master-kpis.daily{grid-template-columns:repeat(3,minmax(0,1fr))}
   .master-rank-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .master-rank-grid .card:last-child{grid-column:1/-1}
 }
@@ -1030,7 +1030,7 @@ hub-output-trend{display:flex;flex:1;flex-direction:column;justify-content:cente
   .hub-output-charts{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 }
 @container hub-panel (min-width:960px){
-  .hub-kpis{grid-template-columns:repeat(8,minmax(0,1fr))}
+  .hub-kpis{grid-template-columns:repeat(9,minmax(0,1fr))}
 }
 @container hub-panel (max-width:520px){
   .hub-output-charts .card{padding:12px}
@@ -1404,3 +1404,12 @@ body :is(.hub-trend-tick,.bar-value,.hub-trend-tooltip-row b,svg text){font-fami
 .btn:focus-visible, .hub-tab:focus-visible, .tab:focus-visible, .velvet-perms input:focus-visible {
   outline:2px solid var(--action-fill); outline-offset:3px;
 }
+
+/* Kumulatif berjalan di Executive + persentase stoptime */
+.exec-spotlight-running{display:grid;gap:4px;margin-top:8px;padding-top:12px;border-top:1px solid #38506d}
+.exec-spotlight-running h3{font-size:13px;font-weight:650;color:#cfddf0}
+.exec-running-value{font-size:clamp(24px,2.6vw,34px);line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
+.master-stat-note{display:block;margin-top:2px;font-size:11px;font-weight:600;color:var(--dim)}
+.master-monthly .master-stat.accent .master-stat-note{color:var(--on)}
+.m4.m4-pct,.master-loss-stack .m4.m4-pct{grid-template-columns:59px minmax(0,1fr) 112px}
+.m4-pct small{color:var(--dim);font-weight:600}

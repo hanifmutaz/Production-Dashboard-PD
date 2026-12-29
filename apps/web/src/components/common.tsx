@@ -148,17 +148,19 @@ export function Tcard({
 export const CATS = ['Machine', 'Man', 'Material', 'Method', 'Other'] as const;
 
 /** Bar 4M (menit). Urutan nilai: Machine, Man, Material, Method, Other. */
-export function M4({ values }: { readonly values: readonly number[] }) {
+export function M4({ values, base }: { readonly values: readonly number[]; readonly base?: number | undefined }) {
   const mx = Math.max(...values) || 1;
   return (
     <>
       {CATS.map((c, i) => (
-        <div className="m4" key={c}>
+        <div className={base ? 'm4 m4-pct' : 'm4'} key={c}>
           <span>{c}</span>
           <div className="tk">
             <i style={{ width: `${((values[i] ?? 0) / mx) * 100}%` }}></i>
           </div>
-          <b style={{ textAlign: 'right' }}>{fmt(values[i] ?? 0)} m</b>
+          <b style={{ textAlign: 'right' }}>
+            {fmt(values[i] ?? 0)} m{base ? <small> {P(((values[i] ?? 0) / base) * 100)}%</small> : null}
+          </b>
         </div>
       ))}
     </>

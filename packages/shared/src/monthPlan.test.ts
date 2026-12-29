@@ -80,6 +80,16 @@ describe('computeMonthPlan (aturan sama dengan Monitoring Output)', () => {
     expect(future.actual).toBeNull();
   });
 
+  it('jam default internal (07–16 + 22–07 = 18 jam): plan naik sebanding jam kerja yang lewat', () => {
+    const run = (hour: number) =>
+      computeMonthPlan({ ...base, shift: DEFAULT_SHIFT_CONFIG, lines: [line('A1', 36000, 20)], todayWib: at('2026-12-01', hour) })
+        .planToDate;
+    expect(run(7)).toBeCloseTo(0, 6);
+    expect(run(10)).toBeCloseTo(300, 6); // 1.800 × 3/18
+    expect(run(19)).toBeCloseTo(900, 6); // jeda antar shift: tetap 9/18
+    expect(run(23)).toBeCloseTo(1000, 6); // 10/18
+  });
+
   it('tanpa line → semuanya kosong, bukan 0 palsu', () => {
     const p = computeMonthPlan({ ...base, lines: [], todayWib: at('2026-12-03', 9) });
     expect(p).toMatchObject({ monthlyTarget: null, planToDate: null, actual: null, daily: null });
